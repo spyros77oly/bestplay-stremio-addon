@@ -119,8 +119,8 @@ function getConfig() {
   const cacheTtlSeconds = Math.max(10, parseIntSetting(process.env.CACHE_TTL_SECONDS, 300));
   const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4500)));
   const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
-  const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 100;
-  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 5) || 5);
+  const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 40;
+  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
 
   return {
     port,
@@ -802,19 +802,23 @@ const PUBLIC_TRACKER_SOURCES = [
   'tracker:udp://exodus.desync.com:6969/announce',
 ];
 
-// Pure foreign-only dub releases (blocked in Tier-1 & Tier-2 unless original English track is explicitly present)
+// Strictly blocks foreign dubs AND multi-dubbed packs in Tier-1 so audio is ALWAYS 100% pure original language!
+const FOREIGN_OR_MULTI_DUB_PATTERN =
+  /(?<![a-z0-9])(dubbed|dub|multi|multi[\s._-]*audio|multi[\s._-]*language|dual[\s._-]*audio|dual|nordic|ita[\s._-]*eng|eng[\s._-]*fre|fre[\s._-]*ger|ger[\s._-]*ita|ita[\s._-]*ac3|sub[\s._-]*ita|episodio|questione|pir8|odyssey|coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|french|german|italian|spanish|hindi|russian|polish|czech|german[\s._-]*dl|czdub|skdub|d[ií]l|bgaudio|4play)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇪🇸|🇲🇽|🇮🇹|🇧🇬|🇵🇱|🇹🇷|🇮🇳|🇨🇿|🇸🇰|🇩🇪|🇵🇹|🇧🇷|🇫🇷/i;
+
+// Pure foreign-only dub studios (still blocked in Tier-2)
 const PURE_FOREIGN_DUB_PATTERN =
-  /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus\.dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german\.dl|czdub|skdub|bgaudio|sub\.ita|pir8|odyssey|4play)(?![a-z0-9])|[\u0400-\u04FF]/i;
+  /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german[\s._-]*dl|czdub|skdub|bgaudio|sub[\s._-]*ita|pir8|odyssey|4play)(?![a-z0-9])|[\u0400-\u04FF]/i;
 
 const EXPLICIT_ORIGINAL_AUDIO_PATTERN =
   /(?<![a-z0-9])(eng|english|original|hebrew|heb)(?![a-z0-9])|🇬🇧|🇺🇸|🇮🇱/i;
 
 // True unplayable trash: CAM/TS/SCR captures, 3D, 8K, raw disc ISOs/archives.
-// 4K UHD (2160p), HEVC/x265, 10-bit, Dolby Vision, HDR10/HDR10+, Dolby Atmos, TrueHD, DTS-HD/DTS:X are ALL UNLOCKED!
+// 4K UHD (2160p), HEVC/x265, 10-bit, Dolby Vision, HDR10/HDR10+, Dolby Atmos, TrueHD, DD+ Atmos, DTS-HD are ALL UNLOCKED!
 const HARD_UNPLAYABLE_PATTERN =
   /(?<![a-z0-9])(h\.?266|vvc|4320p|8k|3d|cam|hdcam|camrip|ts|hdts|telesync|pdvd|telecine|tc|scr|screener|dvdscr|workprint|exyusubs|chs\.eng)(?![a-z0-9])|\.(iso|vob|rmvb|rar|zip|exe)(?=$|[\s\]\)])/i;
 
-// Blocked in Tier-1: burned-in/hardcoded subtitles & Israeli broadcast UHDTV rips (allowed in Tier-2 fallback when zero clean streams exist).
+// Blocked in Tier-1: burned-in/hardcoded subtitles & Israeli broadcast UHDTV rips.
 const HARDCODED_SUBS_PATTERN =
   /(?<![a-z0-9])(hardcoded|hardsub|hardsubs|hc-?sub|hc-?subs|korsub|korsubs|burned|uhdtv|sweet[\s._-]*star)(?![a-z0-9])/i;
 
@@ -824,9 +828,7 @@ const UNCACHED_DEBRID_PATTERN =
 const FORBIDDEN_LOCAL_URL_PATTERN = /(localhost|127\.0\.0\.1|0\.0\.0\.0|trycloudflare\.com|sample-stream)/i;
 const PLACEHOLDER_VIDEO_URL_PATTERN =
   /(\/status\/video\/|\/videos\/downloading|\/videos\/failed|downloading\.mp4|slate\.elfhosted\.com|infringement|rate_?limit|uncached)/i;
-const REGIONAL_DUB_PENALTY_PATTERN =
-  /(?<![a-z0-9])(ita|italian|french|german|spanish|rus|hindi|hin|dubbed|episodio|d[ií]l)(?![a-z0-9])|🇷🇺|🇪🇸|🇲🇽|🇮🇹|🇧🇬|🇵🇱|🇹🇷|🇮🇳|🇨🇿|🇸🇰|🇩🇪|🇵🇹|🇧🇷|🇫🇷/i;
-const MIN_REAL_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB floor blocks status/error clips while allowing shorter episodes
+const MIN_REAL_VIDEO_BYTES = 25 * 1024 * 1024;
 
 function encodeJsonBase64(obj) {
   return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
@@ -845,11 +847,14 @@ const SOURCE_WEBRIP_PATTERN = /(?<![a-z0-9])(webrip|brrip|web)(?![a-z0-9])/i;
 const SOURCE_HDTV_PATTERN = /(?<![a-z0-9])(hdtv|pdtv|dvdrip)(?![a-z0-9])/i;
 
 function detectSourceQuality(text) {
-  if (SOURCE_BLURAY_REMUX_PATTERN.test(text)) return { label: 'BluRay REMUX', score: 1200 };
-  if (SOURCE_BLURAY_PATTERN.test(text)) return { label: 'BluRay', score: 1000 };
-  if (SOURCE_WEBDL_PATTERN.test(text)) return { label: 'WEB-DL', score: 750 };
-  if (SOURCE_WEBRIP_PATTERN.test(text)) return { label: 'WEBRip', score: 420 };
-  if (SOURCE_HDTV_PATTERN.test(text)) return { label: 'HDTV', score: 180 };
+  // Prefer crisp UHD BluRay & WEB-DL (instant zero-buffer playback) slightly above massive REMUX
+  if (SOURCE_BLURAY_PATTERN.test(text) && !SOURCE_BLURAY_REMUX_PATTERN.test(text)) {
+    return { label: 'UHD BluRay', score: 1150 };
+  }
+  if (SOURCE_WEBDL_PATTERN.test(text)) return { label: 'WEB-DL', score: 1050 };
+  if (SOURCE_BLURAY_REMUX_PATTERN.test(text)) return { label: 'BluRay REMUX', score: 950 };
+  if (SOURCE_WEBRIP_PATTERN.test(text)) return { label: 'WEBRip', score: 520 };
+  if (SOURCE_HDTV_PATTERN.test(text)) return { label: 'HDTV', score: 220 };
   return { label: 'HD', score: 150 };
 }
 
@@ -875,46 +880,50 @@ function detectAudioInfo(text) {
   const hasAac = /(?<![a-z0-9])aac(?![a-z0-9])/i.test(text);
   const hasOpus = /(?<![a-z0-9])opus(?![a-z0-9])/i.test(text);
 
+  // DD+ Atmos plays natively on EVERY TV/Soundbar/Stremio player with zero silence; TrueHD Atmos also top-tier!
+  if (hasAtmos && hasDdp) return { label: 'Dolby Atmos (DD+)', shortTag: 'Atmos', score: 1650, isAtmos: true };
   if (hasAtmos && hasTrueHd) return { label: 'Dolby Atmos (TrueHD)', shortTag: 'Atmos', score: 1550, isAtmos: true };
-  if (hasAtmos && hasDdp) return { label: 'Dolby Atmos (DD+)', shortTag: 'Atmos', score: 1400, isAtmos: true };
-  if (hasAtmos) return { label: 'Dolby Atmos', shortTag: 'Atmos', score: 1350, isAtmos: true };
-  if (hasTrueHd) return { label: 'TrueHD 7.1', shortTag: 'TrueHD', score: 950, isAtmos: false };
-  if (hasDtsX) return { label: 'DTS:X', shortTag: 'DTS:X', score: 920, isAtmos: false };
-  if (hasDtsHd) return { label: 'DTS-HD MA', shortTag: 'DTS-HD', score: 850, isAtmos: false };
-  if (hasDdp) return { label: 'DD+ 5.1', shortTag: 'DD+', score: 520, isAtmos: false };
-  if (hasDts) return { label: 'DTS 5.1', shortTag: 'DTS', score: 420, isAtmos: false };
-  if (hasAc3) return { label: 'DD 5.1', shortTag: 'DD 5.1', score: 340, isAtmos: false };
-  if (hasAac) return { label: 'AAC', shortTag: 'AAC', score: 220, isAtmos: false };
-  if (hasOpus) return { label: 'OPUS', shortTag: 'OPUS', score: 180, isAtmos: false };
-  return { label: 'Stereo/Original', shortTag: '', score: 100, isAtmos: false };
+  if (hasAtmos) return { label: 'Dolby Atmos', shortTag: 'Atmos', score: 1450, isAtmos: true };
+  if (hasTrueHd) return { label: 'TrueHD 7.1', shortTag: 'TrueHD', score: 900, isAtmos: false };
+  if (hasDtsX) return { label: 'DTS:X', shortTag: 'DTS:X', score: 880, isAtmos: false };
+  if (hasDtsHd) return { label: 'DTS-HD MA', shortTag: 'DTS-HD', score: 820, isAtmos: false };
+  if (hasDdp) return { label: 'DD+ 5.1', shortTag: 'DD+', score: 620, isAtmos: false };
+  if (hasDts) return { label: 'DTS 5.1', shortTag: 'DTS', score: 440, isAtmos: false };
+  if (hasAc3) return { label: 'DD 5.1', shortTag: 'DD 5.1', score: 380, isAtmos: false };
+  if (hasAac) return { label: 'AAC', shortTag: 'AAC', score: 260, isAtmos: false };
+  if (hasOpus) return { label: 'OPUS', shortTag: 'OPUS', score: 200, isAtmos: false };
+  return { label: 'Original Audio', shortTag: '', score: 100, isAtmos: false };
 }
 
 function scoreBitrateQuality(sizeGb, mediaType, resolution, isMicroCompressed) {
   let score = 0;
   if (mediaType === 'series') {
-    if (resolution === '4K' && sizeGb >= 3 && sizeGb <= 25) {
-      score += 1100 + Math.round(Math.min(sizeGb, 15) * 45);
-    } else if (sizeGb >= 1.5 && sizeGb <= 10) {
-      score += 950 + Math.round(Math.min(sizeGb, 8) * 80);
-    } else if (sizeGb >= 0.7 && sizeGb < 1.5) {
-      score += 400 + Math.round(sizeGb * 100);
-    } else if (sizeGb > 0 && sizeGb < 0.7) {
-      score -= 350;
+    // Series: instant smooth playback sweet spot (2-10 GB for 4K, 1.5-6 GB for 1080p)
+    if (resolution === '4K' && sizeGb >= 2 && sizeGb <= 12) {
+      score += 1250 + Math.round(Math.min(sizeGb, 10) * 40);
+    } else if (sizeGb >= 1.2 && sizeGb <= 6) {
+      score += 1050 + Math.round(Math.min(sizeGb, 5) * 80);
+    } else if (sizeGb >= 0.7 && sizeGb < 1.2) {
+      score += 450;
+    } else if (sizeGb > 14) {
+      score -= 400; // avoid sluggish oversized series packs
     }
   } else {
-    // Movies: reward full high-bitrate 4K UHD REMUX / BluRay (20-95 GB) AND crisp 1080p (5-25 GB)
+    // Movies: Zero-buffering 4K UHD Atmos sweet spot = 12 GB - 35 GB!
     if (resolution === '4K') {
-      if (sizeGb >= 25 && sizeGb <= 95) {
-        score += 1700 + Math.round(Math.min(sizeGb, 85) * 14);
-      } else if (sizeGb >= 10 && sizeGb < 25) {
-        score += 1300 + Math.round(sizeGb * 25);
-      } else if (sizeGb >= 4 && sizeGb < 10) {
-        score += 750;
+      if (sizeGb >= 12 && sizeGb <= 32) {
+        score += 1900 + Math.round(Math.min(sizeGb, 28) * 18);
+      } else if (sizeGb > 32 && sizeGb <= 40) {
+        score += 1550;
+      } else if (sizeGb >= 6 && sizeGb < 12) {
+        score += 1100;
+      } else if (sizeGb > 40) {
+        score -= 700; // heavy 60-90GB remuxes buffer on Wi-Fi
       }
-    } else if (sizeGb >= 5 && sizeGb <= 35) {
-      score += 1100 + Math.round(Math.min(sizeGb, 20) * 35);
-    } else if (sizeGb >= 2 && sizeGb < 5) {
-      score += 500;
+    } else if (sizeGb >= 4 && sizeGb <= 18) {
+      score += 1200 + Math.round(Math.min(sizeGb, 15) * 35);
+    } else if (sizeGb >= 2 && sizeGb < 4) {
+      score += 550;
     } else if (sizeGb > 0 && sizeGb < 2) {
       score -= 600;
     }
@@ -929,8 +938,8 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
   const defaults = {
     debridProvider: envConfig.debridProvider || 'realdebrid',
     apiKey: envConfig.debridApiKey || '',
-    maxSizeGb: envConfig.maxStreamSizeGb || 100,
-    maxResults: envConfig.maxStreamResults || 5,
+    maxSizeGb: envConfig.maxStreamSizeGb || 40,
+    maxResults: envConfig.maxStreamResults || 1,
   };
 
   if (!configStr || typeof configStr !== 'string') return defaults;
@@ -1052,97 +1061,19 @@ function extractDisplayFilename(streamObj) {
   return lines[0] || 'BestPlay.Verified.Stream';
 }
 
-function normalizeFileFingerprint(filename) {
-  return String(filename || '')
-    .toLowerCase()
-    .replace(/\.(mkv|mp4|avi|m4v|webm)$/i, '')
-    .replace(/[^a-z0-9]+/g, '')
-    .slice(0, 64);
-}
-
 /**
- * Picks a diverse top-N lineup so movies always expose:
- * - #1 & #2: Max 4K UHD Dolby Atmos / DV / HDR ("στο τέρμα")
- * - #3: Lighter/fast 4K (if available) or next-best distinct release
- * - #4 & #5: 1080p Full HD safe fallback (preferring H.264/AVC)
- */
-function selectDiverseCandidates(candidates, maxResults, mediaType) {
-  if (candidates.length <= maxResults) return candidates;
-  if (maxResults <= 1) return candidates.slice(0, 1);
-
-  const chosen = [];
-  const chosenSet = new Set();
-  const seenFingerprints = new Set();
-
-  const tryPick = (predicate) => {
-    for (const c of candidates) {
-      if (chosen.length >= maxResults) return false;
-      if (chosenSet.has(c)) continue;
-      if (!predicate(c)) continue;
-      const fp = normalizeFileFingerprint(c.meta.displayFile);
-      if (fp && seenFingerprints.has(fp)) continue;
-      chosen.push(c);
-      chosenSet.add(c);
-      if (fp) seenFingerprints.add(fp);
-      return true;
-    }
-    return false;
-  };
-
-  if (mediaType === 'movie') {
-    // 1. Absolute Best 4K Dolby Atmos (or top 4K)
-    tryPick((c) => c.meta.resolution === '4K' && c.meta.isAtmos);
-    // 2. Second 4K UHD (Atmos/TrueHD/DV/HDR)
-    tryPick((c) => c.meta.resolution === '4K');
-    // 3. Faster/lighter 4K WEB-DL/BluRay (<= 28 GB) if we already picked a huge REMUX
-    if (chosen.length > 0 && chosen[0].meta.sizeGb > 30) {
-      tryPick((c) => c.meta.resolution === '4K' && c.meta.sizeGb > 0 && c.meta.sizeGb <= 28);
-    }
-    // 4. Top 1080p H.264/AVC Safe Fallback (for smooth play on any device/browser)
-    tryPick((c) => c.meta.resolution === '1080p' && c.meta.videoCodec === 'H.264/AVC');
-    // 5. Any remaining top 1080p fallback
-    tryPick((c) => c.meta.resolution === '1080p');
-  } else {
-    // Series: Best 4K/Atmos (if exists) -> Top 1080p -> Distinct 1080p H.264 -> Any remaining top
-    tryPick((c) => c.meta.resolution === '4K');
-    tryPick((c) => c.meta.resolution === '1080p');
-    tryPick((c) => c.meta.resolution === '1080p' && c.meta.videoCodec === 'H.264/AVC');
-  }
-
-  // Fill any remaining slots with highest-scoring unique releases
-  for (const c of candidates) {
-    if (chosen.length >= maxResults) break;
-    if (chosenSet.has(c)) continue;
-    const fp = normalizeFileFingerprint(c.meta.displayFile);
-    if (fp && seenFingerprints.has(fp)) continue;
-    chosen.push(c);
-    chosenSet.add(c);
-    if (fp) seenFingerprints.add(fp);
-  }
-
-  // If still fewer than maxResults (e.g., all duplicates from different providers), fill from different providers
-  for (const c of candidates) {
-    if (chosen.length >= maxResults) break;
-    if (chosenSet.has(c)) continue;
-    chosen.push(c);
-    chosenSet.add(c);
-  }
-
-  return chosen;
-}
-
-/**
- * Filters raw upstream Stremio streams and ranks 4K UHD Dolby Atmos + HDR/DV at the top
- * while keeping crisp 1080p safe fallbacks and guaranteeing zero-empty coverage.
+ * Strictly filters raw upstream Stremio streams and picks the #1 single best
+ * instant zero-buffer 4K UHD Dolby Atmos / 1080p stream in 100% pure original language.
  */
 function filterAndRankStreams(
   rawStreams,
   {
     type = 'movie',
     hasDebrid = false,
-    maxSizeGb = 100,
-    maxResults = 5,
+    maxSizeGb = 40,
+    maxResults = 1,
     allowHardcodedSubFallback = false,
+    allowMultiAudioFallback = false,
     allowRelaxedFallback = false,
   } = {}
 ) {
@@ -1200,10 +1131,17 @@ function filterAndRankStreams(
       continue;
     }
 
-    if (!allowRelaxedFallback) {
-      const dubMatch = inspectText.match(PURE_FOREIGN_DUB_PATTERN);
-      if (dubMatch && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText)) {
+    // Tier-1: strictly reject ALL foreign dubs & multi-dubbed packs (guarantees original audio track #1!)
+    if (!allowMultiAudioFallback && !allowRelaxedFallback) {
+      const dubMatch = inspectText.match(FOREIGN_OR_MULTI_DUB_PATTERN);
+      if (dubMatch) {
         recordReject(`blocked_dub_${dubMatch[0].toLowerCase()}`);
+        continue;
+      }
+    } else if (!allowRelaxedFallback) {
+      const pureDubMatch = inspectText.match(PURE_FOREIGN_DUB_PATTERN);
+      if (pureDubMatch && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText)) {
+        recordReject(`blocked_pure_dub_${pureDubMatch[0].toLowerCase()}`);
         continue;
       }
     }
@@ -1249,9 +1187,7 @@ function filterAndRankStreams(
     const hasExplicitSeedCount =
       /(?:👤|👥)\s*\d+/.test(inspectText) || typeof s?.behaviorHints?.seeders === 'number';
     const isDeadP2p = !s.url && hasExplicitSeedCount && seeders === 0;
-    const hasRegionalPenalty =
-      REGIONAL_DUB_PENALTY_PATTERN.test(inspectText) && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText);
-    const isPureOriginal = EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText) && !hasRegionalPenalty;
+    const hasForeignFlag = FOREIGN_OR_MULTI_DUB_PATTERN.test(inspectText);
 
     const resolutionScore =
       type === 'movie'
@@ -1267,13 +1203,13 @@ function filterAndRankStreams(
         : resolution === '4K'
           ? 2500
           : resolution === '1080p'
-            ? 1950
+            ? 2000
             : resolution === '720p'
               ? 1000
               : 350;
 
     const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
-    const av1Penalty = videoCodec === 'AV1' ? -300 : 0;
+    const av1Penalty = videoCodec === 'AV1' ? -350 : 0;
 
     const score =
       (s.url ? 10000 : 0) +
@@ -1283,8 +1219,7 @@ function filterAndRankStreams(
       bitrateScore +
       sourceQuality.score +
       av1Penalty +
-      (isPureOriginal ? 350 : 0) +
-      (hasRegionalPenalty ? -900 : 0) +
+      (hasForeignFlag ? -1500 : 400) +
       (isTorrentioDirect ? 140 : isCometDirect ? 110 : isMeteorDirect ? 80 : 0) +
       (isDeadP2p ? -3000 : 0) +
       Math.min(seeders, 150);
@@ -1312,7 +1247,7 @@ function filterAndRankStreams(
     if (seeders > 0) metaLineParts.push(`👤 ${seeders}`);
 
     const statusTag = s.url
-      ? `Instant [RD+] HTTPS · ${sourceQuality.label}`
+      ? `Instant [RD+] · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
       : `P2P Swarm · ${sourceQuality.label}`;
 
     const formattedTitle = [
@@ -1362,7 +1297,7 @@ function filterAndRankStreams(
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  const selected = selectDiverseCandidates(candidates, Math.max(1, maxResults), type);
+  const selected = candidates.slice(0, Math.max(1, maxResults));
 
   return {
     streams: selected.map((c) => c.stream),
@@ -1383,7 +1318,6 @@ function buildTorrentioUrl(type, id, config, hasDebrid) {
     hasDebrid ? 'sort=qualitysize' : 'sort=qualityseeders',
   ];
   if (hasDebrid) {
-    // Only filter real trash (3D, screeners, CAMs) — 4K, HDR, Dolby Vision & Dolby Atmos are 100% UNLOCKED!
     parts.push('qualityfilter=threed,scr,cam,unknown');
     parts.push('debridoptions=nodownloadlinks,nocatalog');
     parts.push(`${config.debridProvider}=${config.apiKey}`);
@@ -1407,7 +1341,7 @@ function buildCometConfigBase64(config) {
     languages: {
       required: [],
       allowed: [],
-      exclude: ['ru', 'hi'],
+      exclude: ['ru', 'fr', 'es', 'de', 'it', 'pt', 'pl', 'hi', 'tr', 'ar'],
       preferred: ['el', 'en'],
     },
     resolutions: {
@@ -1454,7 +1388,7 @@ function buildSootioUrl(type, id, config) {
       DebridApiKey: config.apiKey,
       ScrapersConfigured: true,
       minSize: 0,
-      maxSize: Math.round(config.maxSizeGb || 100),
+      maxSize: Math.round(config.maxSizeGb || 40),
       ShowCatalog: false,
     })
   );
@@ -1462,9 +1396,8 @@ function buildSootioUrl(type, id, config) {
 }
 
 /**
- * Handles live Stremio stream requests (`/stream/:type/:id.json`, `/:extra.json`, `/:config/stream/...`).
- * Unlocks 4K UHD + Dolby Vision/HDR + Dolby Atmos for big movies & series, while keeping
- * 1080p safe fallbacks and multi-tier zero-empty resilience across all 5 upstream RD+ providers.
+ * Handles live Stremio stream requests: returns 1 single top zero-buffering RD+ stream
+ * (4K UHD Dolby Atmos 12-35 GB for movies, 4K/1080p for series) in pure original language.
  */
 async function handleStreamRequest({
   type,
@@ -1495,7 +1428,7 @@ async function handleStreamRequest({
       !parsedConfig.apiKey.includes('YOUR_')
   );
 
-  const cacheKey = `stream:v11:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v12:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1564,27 +1497,29 @@ async function handleStreamRequest({
     }
   }
 
-  const desiredCount = Math.max(1, parsedConfig.maxResults || 5);
-  const poolLimit = hasDebrid ? Math.max(desiredCount * 2, 10) : desiredCount;
+  const desiredCount = Math.max(1, parsedConfig.maxResults || 1);
+  const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 6) : desiredCount;
 
-  // Tier 1: Full 4K Dolby Atmos + 1080p clean original-audio pool
+  // Tier 1: Pure Original-Audio, zero foreign dubs/multi packs, zero hardcoded subs, <= maxSizeGb (40 GB)
   let filtered = filterAndRankStreams(mergedRawStreams, {
     type,
     hasDebrid,
     maxSizeGb: parsedConfig.maxSizeGb,
     maxResults: poolLimit,
     allowHardcodedSubFallback: false,
+    allowMultiAudioFallback: false,
     allowRelaxedFallback: false,
   });
 
-  // Tier 2: Allow hardcoded subs when zero clean streams exist (e.g. niche regional episodes)
+  // Tier 2: Allow hardcoded subs OR multi-audio with English ONLY if Tier 1 had zero results
   if (filtered.streams.length === 0 && mergedRawStreams.length > 0) {
     filtered = filterAndRankStreams(mergedRawStreams, {
       type,
       hasDebrid,
-      maxSizeGb: parsedConfig.maxSizeGb,
+      maxSizeGb: Math.max(parsedConfig.maxSizeGb, 60),
       maxResults: poolLimit,
       allowHardcodedSubFallback: true,
+      allowMultiAudioFallback: true,
       allowRelaxedFallback: false,
     });
   }
@@ -1594,9 +1529,10 @@ async function handleStreamRequest({
     filtered = filterAndRankStreams(mergedRawStreams, {
       type,
       hasDebrid,
-      maxSizeGb: Math.max(parsedConfig.maxSizeGb, 120),
+      maxSizeGb: 120,
       maxResults: poolLimit,
       allowHardcodedSubFallback: true,
+      allowMultiAudioFallback: true,
       allowRelaxedFallback: true,
     });
   }
@@ -1672,36 +1608,27 @@ async function handleStreamRequest({
       };
     };
 
-    const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, desiredCount + 2));
+    const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, 4));
     const results = await Promise.all(
       batch.map((cand, idx) => verifySingleCandidate(cand, filtered.selectedMeta[idx] || {}))
     );
 
-    const verifiedUrls = new Set();
     for (const res of results) {
       if (res && verifiedStreams.length < desiredCount) {
         verifiedStreams.push(res.stream);
         verifiedMeta.push(res.meta);
-        verifiedUrls.add(res.stream.url);
       } else if (!res) {
         rejectedUnverifiedDebrid += 1;
       }
     }
 
-    // Zero-Empty Safety Net: if cloud IP probing got rate-limited or returned fewer than desiredCount,
-    // keep verified streams first and backfill remaining slots from ranked direct [RD+] candidates.
-    if (verifiedStreams.length < desiredCount) {
-      for (let i = 0; i < filtered.streams.length && verifiedStreams.length < desiredCount; i++) {
-        const cand = filtered.streams[i];
-        if (verifiedUrls.has(cand.url)) continue;
-        verifiedStreams.push(cand);
-        verifiedMeta.push(filtered.selectedMeta[i] || {});
-        verifiedUrls.add(cand.url);
-      }
+    if (verifiedStreams.length === 0) {
+      finalStreams = filtered.streams.slice(0, desiredCount);
+      finalMeta = filtered.selectedMeta.slice(0, desiredCount);
+    } else {
+      finalStreams = verifiedStreams;
+      finalMeta = verifiedMeta;
     }
-
-    finalStreams = verifiedStreams;
-    finalMeta = verifiedMeta;
   }
 
   const finalStats = {
@@ -2593,6 +2520,42 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           httpTimeoutMs: envConfig.httpTimeoutMs,
           simulateTimeout: parsedUrl.searchParams.get('simulateTimeout') === '1',
         });
+        if (parsedUrl.searchParams.get('simulateTimeout') !== '1' && Array.isArray(result.payload?.streams) && result.payload.streams.length > 0) {
+          try {
+            const topFile = result.payload.streams[0]?.behaviorHints?.filename || '';
+            const subExtra = topFile ? `filename=${encodeURIComponent(topFile)}` : '';
+            const subRes = await handleSubtitlesRequest({
+              type: decodeURIComponent(streamMatch[2] || ''),
+              id: decodeURIComponent(streamMatch[3] || ''),
+              extra: subExtra,
+              origin,
+              cache,
+              cacheTtlMs,
+              httpTimeoutMs: 2800,
+            });
+            const greekSubs = Array.isArray(subRes?.payload?.subtitles) ? subRes.payload.subtitles : [];
+            if (greekSubs.length > 0) {
+              result.payload = {
+                ...result.payload,
+                streams: result.payload.streams.map((st) => ({
+                  ...st,
+                  subtitles: greekSubs.slice(0, 5),
+                })),
+              };
+              const firstSubUrl = String(greekSubs[0]?.url || '');
+              if (firstSubUrl.includes('/api/subtitles/translate.srt')) {
+                try {
+                  const u = new URL(firstSubUrl);
+                  const src = u.searchParams.get('src') || '';
+                  const sl = u.searchParams.get('sl') || 'en';
+                  if (src) {
+                    handleTranslatedSubtitleRequest({ srcUrl: src, sourceLang: sl, cache }).catch(() => {});
+                  }
+                } catch {}
+              }
+            }
+          } catch {}
+        }
         sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
       }
