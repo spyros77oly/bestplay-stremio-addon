@@ -802,16 +802,19 @@ const PUBLIC_TRACKER_SOURCES = [
   'tracker:udp://exodus.desync.com:6969/announce',
 ];
 
-// Strictly blocks foreign dubs AND multi-dubbed packs in Tier-1 so audio is ALWAYS 100% pure original language!
+// Strictly blocks foreign dubs AND multi-dubbed packs in Tier-1 without ever matching real movie titles
+// (no generic words like "odyssey", "french", "italian", "dual" that break The Odyssey / The Italian Job / etc.).
 const FOREIGN_OR_MULTI_DUB_PATTERN =
-  /(?<![a-z0-9])(dubbed|dub|multi|multi[\s._-]*audio|multi[\s._-]*language|dual[\s._-]*audio|dual|nordic|ita[\s._-]*eng|eng[\s._-]*fre|fre[\s._-]*ger|ger[\s._-]*ita|ita[\s._-]*ac3|sub[\s._-]*ita|episodio|questione|pir8|odyssey|coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|french|german|italian|spanish|hindi|russian|polish|czech|german[\s._-]*dl|czdub|skdub|d[ií]l|bgaudio|4play)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇪🇸|🇲🇽|🇮🇹|🇧🇬|🇵🇱|🇹🇷|🇮🇳|🇨🇿|🇸🇰|🇩🇪|🇵🇹|🇧🇷|🇫🇷/i;
+  /(?<![a-z0-9])(dubbed|multi|multi[\s._-]*audio|multi[\s._-]*language|dual[\s._-]*audio|nordic|ita[\s._-]*eng|eng[\s._-]*fre|fre[\s._-]*ger|ger[\s._-]*ita|ita[\s._-]*ac3|sub[\s._-]*ita|episodio|pir8|coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german[\s._-]*dl|czdub|skdub|d[ií]l|bgaudio|4play)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇪🇸|🇲🇽|🇮🇹|🇧🇬|🇵🇱|🇮🇳|🇨🇿|🇸🇰|🇩🇪|🇵🇹|🇧🇷|🇫🇷/i;
 
-// Pure foreign-only dub studios (still blocked in Tier-2)
+// Pure foreign-only dub studios (still blocked in Tier-2 unless Original track is explicitly included)
 const PURE_FOREIGN_DUB_PATTERN =
-  /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german[\s._-]*dl|czdub|skdub|bgaudio|sub[\s._-]*ita|pir8|odyssey|4play)(?![a-z0-9])|[\u0400-\u04FF]/i;
+  /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german[\s._-]*dl|czdub|skdub|bgaudio|sub[\s._-]*ita|pir8|4play)(?![a-z0-9])|[\u0400-\u04FF]/i;
 
 const EXPLICIT_ORIGINAL_AUDIO_PATTERN =
-  /(?<![a-z0-9])(eng|english|original|hebrew|heb)(?![a-z0-9])|🇬🇧|🇺🇸|🇮🇱/i;
+  /(?<![a-z0-9])(eng|english|original|hebrew|heb|turk|turkish|tur|greek|ell)(?![a-z0-9])|🇬🇧|🇺🇸|🇮🇱|🇹🇷|🇬🇷/i;
+
+const INFO_OR_DONATION_CARD_PATTERN = /(no\s+results\s+were\s+found|meteor\s*-\s*(?:no\s*results|nothing\s+cached)|donate\s+to\s+meteor|none\s+are\s+cached\s+on\s+your\s+debrid|not\s+cached\s+yet)/i;
 
 // True unplayable trash: CAM/TS/SCR captures, 3D, 8K, raw disc ISOs/archives.
 // 4K UHD (2160p), HEVC/x265, 10-bit, Dolby Vision, HDR10/HDR10+, Dolby Atmos, TrueHD, DD+ Atmos, DTS-HD are ALL UNLOCKED!
@@ -1120,6 +1123,11 @@ function filterAndRankStreams(
     const bingeGroup = s.behaviorHints?.bingeGroup ? String(s.behaviorHints.bingeGroup) : '';
     const inspectText = `${s.name || ''} ${s.title || ''} ${s.description || ''} ${filename} ${folderName} ${bingeGroup}`;
 
+    if (INFO_OR_DONATION_CARD_PATTERN.test(inspectText)) {
+      recordReject('info_placeholder_card');
+      continue;
+    }
+
     if (hasDebrid && UNCACHED_DEBRID_PATTERN.test(inspectText)) {
       recordReject('uncached_debrid');
       continue;
@@ -1313,16 +1321,30 @@ function filterAndRankStreams(
 }
 
 function buildTorrentioUrl(type, id, config, hasDebrid) {
-  const parts = [
-    'providers=yts,eztv,rarbg,1337x,thepiratebay,kickasstorrents,torrentgalaxy,magnetdl,nyaasi',
-    hasDebrid ? 'sort=qualitysize' : 'sort=qualityseeders',
-  ];
+  // Search ALL Torrentio trackers (incl. rutracker/rutor for Turkish/European series) — Tier-1 filter handles pure original audio!
+  const parts = [hasDebrid ? 'sort=qualitysize' : 'sort=qualityseeders'];
   if (hasDebrid) {
     parts.push('qualityfilter=threed,scr,cam,unknown');
     parts.push('debridoptions=nodownloadlinks,nocatalog');
     parts.push(`${config.debridProvider}=${config.apiKey}`);
   }
   return `https://torrentio.strem.fun/${parts.join('|')}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
+}
+
+function buildStremThruTorzUrl(type, id, config) {
+  const storeCode =
+    config.debridProvider === 'alldebrid'
+      ? 'ad'
+      : config.debridProvider === 'premiumize'
+        ? 'pm'
+        : config.debridProvider === 'torbox'
+          ? 'tb'
+          : 'rd';
+  const cfg = encodeJsonBase64({
+    stores: [{ c: storeCode, t: config.apiKey }],
+    cached: true,
+  });
+  return `https://stremthru.13377001.xyz/stremio/torz/${cfg}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
 }
 
 function buildCometConfigBase64(config) {
@@ -1341,8 +1363,8 @@ function buildCometConfigBase64(config) {
     languages: {
       required: [],
       allowed: [],
-      exclude: ['ru', 'fr', 'es', 'de', 'it', 'pt', 'pl', 'hi', 'tr', 'ar'],
-      preferred: ['el', 'en'],
+      exclude: [],
+      preferred: ['el', 'en', 'tr'],
     },
     resolutions: {
       r2160p: true,
@@ -1471,6 +1493,10 @@ async function handleStreamRequest({
         timeoutMs: timeoutBudget,
         simulateTimeout,
       }).then((d) => ({ provider: 'Meteor RD+', data: d })),
+      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig), {
+        timeoutMs: Math.min(timeoutBudget, 4500),
+        simulateTimeout,
+      }).then((d) => ({ provider: 'StremThru Torz RD+', data: d })),
       fetchJsonWithTimeout(buildSootioUrl(type, cleanId, parsedConfig), {
         timeoutMs: Math.min(timeoutBudget, 4500),
         simulateTimeout,
@@ -1665,6 +1691,7 @@ const VALID_TYPES = new Set(['movie', 'series']);
 const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
 const GREEK_LANGS = new Set(['ell', 'gre', 'el', 'greek']);
 const ENGLISH_LANGS = new Set(['eng', 'en', 'english']);
+const TURKISH_LANGS = new Set(['tur', 'tr', 'turkish']);
 
 const OPENSUBTITLES_PRO_GREEK_BASE =
   'https://opensubtitles.stremio.homes/el/ai-translated=true%7Cfrom=all%7Cauto-adjustment=true';
@@ -2268,7 +2295,8 @@ async function handleSubtitlesRequest({
         });
       } else if (collectFallbacks && isTrustedSubtitleUrl(subUrl)) {
         const isEng = ENGLISH_LANGS.has(lang);
-        const langBoost = isEng ? 650 : 0;
+        const isTur = TURKISH_LANGS.has(lang);
+        const langBoost = isEng ? 650 : isTur ? 350 : 0;
         const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
           sub,
           sourceName,
@@ -2278,7 +2306,7 @@ async function handleSubtitlesRequest({
         fallbackSourceCandidates.push({
           score,
           url: subUrl,
-          sourceLang: isEng ? 'en' : 'auto',
+          sourceLang: isEng ? 'en' : isTur ? 'tr' : 'auto',
           fileMeta,
           isExactSync,
           id: String(sub.id || `src-${fallbackSourceCandidates.length + 1}`),
