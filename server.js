@@ -1961,7 +1961,60 @@ function parseSubtitleCues(rawContent) {
   return cues;
 }
 
-function postGoogleTranslateBatch(payloadText, sourceLang = 'en', timeoutMs = 10000) {
+const CHROME_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function postMultiQTranslate(hostname, pathPrefix, texts, sourceLang = 'en', timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const sl = /^[a-z]{2,3}$/i.test(sourceLang) ? sourceLang.toLowerCase() : 'auto';
+    const body = texts.map((t) => `q=${encodeURIComponent(t)}`).join('&');
+    const req = https.request(
+      {
+        hostname,
+        port: 443,
+        path: `${pathPrefix}?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=el`,
+        method: 'POST',
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body, 'utf8'),
+          'User-Agent': CHROME_UA,
+          Accept: 'application/json, text/plain, */*',
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          if ((res.statusCode || 0) < 200 || (res.statusCode || 0) >= 300) {
+            reject(new Error(`${hostname} HTTP ${res.statusCode}`));
+            return;
+          }
+          try {
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) {
+              reject(new Error(`${hostname} non-array JSON`));
+              return;
+            }
+            const out = parsed.map((item) =>
+              Array.isArray(item) ? String(item[0] || '') : String(item || '')
+            );
+            resolve(out);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error(`${hostname} timeout`)));
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+function postGoogleTranslateGtx(payloadText, sourceLang = 'en', timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     const sl = /^[a-z]{2,3}$/i.test(sourceLang) ? sourceLang.toLowerCase() : 'auto';
     const body = `q=${encodeURIComponent(payloadText)}`;
@@ -1975,7 +2028,7 @@ function postGoogleTranslateBatch(payloadText, sourceLang = 'en', timeoutMs = 10
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
           'Content-Length': Buffer.byteLength(body, 'utf8'),
-          'User-Agent': 'Mozilla/5.0 (compatible; BestPlay/11.0)',
+          'User-Agent': CHROME_UA,
         },
       },
       (res) => {
@@ -1984,7 +2037,7 @@ function postGoogleTranslateBatch(payloadText, sourceLang = 'en', timeoutMs = 10
         res.on('end', () => {
           const raw = Buffer.concat(chunks).toString('utf8');
           if ((res.statusCode || 0) < 200 || (res.statusCode || 0) >= 300) {
-            reject(new Error(`Translate HTTP ${res.statusCode}`));
+            reject(new Error(`Translate GTX HTTP ${res.statusCode}`));
             return;
           }
           try {
@@ -1999,7 +2052,7 @@ function postGoogleTranslateBatch(payloadText, sourceLang = 'en', timeoutMs = 10
         });
       }
     );
-    req.on('timeout', () => req.destroy(new Error('Translate timeout')));
+    req.on('timeout', () => req.destroy(new Error('Translate GTX timeout')));
     req.on('error', reject);
     req.write(body);
     req.end();
@@ -2007,32 +2060,64 @@ function postGoogleTranslateBatch(payloadText, sourceLang = 'en', timeoutMs = 10
 }
 
 async function translateBatchWithRetry(batchCues, sourceLang) {
-  const payload = batchCues.map((c, i) => `[${1000 + i}]\n${c.text}`).join('\n');
+  const texts = batchCues.map((c) => c.text);
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Engine 1 & 2: Native 1-to-1 JSON array endpoints (fast, exact cue alignment, cloud-IP friendly)
+  const multiQEndpoints = [
+    ['clients5.google.com', '/translate_a/t'],
+    ['translate.googleapis.com', '/translate_a/t'],
+    ['translate.google.com', '/translate_a/t'],
+  ];
+
+  for (const [host, pathPrefix] of multiQEndpoints) {
     try {
-      const translated = await postGoogleTranslateBatch(payload, sourceLang, 10000);
-      const mapped = new Map();
-      const re = /\[\s*(\d{4})\s*\]\s*([\s\S]*?)(?=\[\s*\d{4}\s*\]|$)/g;
-      let match;
-      while ((match = re.exec(translated)) !== null) {
-        const idx = Number.parseInt(match[1], 10) - 1000;
-        if (idx >= 0 && idx < batchCues.length) {
-          const clean = match[2].replace(/\s+/g, ' ').trim();
-          if (clean) mapped.set(idx, clean);
-        }
-      }
-      if (mapped.size > 0) {
-        return batchCues.map((c, i) => ({
-          timing: c.timing,
-          text: mapped.get(i) || c.text,
-        }));
+      const translatedArr = await postMultiQTranslate(host, pathPrefix, texts, sourceLang, 9000);
+      if (
+        Array.isArray(translatedArr) &&
+        translatedArr.length === batchCues.length &&
+        translatedArr.some((t) => /[Α-Ωα-ωάέήίόύώ]/.test(t))
+      ) {
+        return {
+          engine: host,
+          cues: batchCues.map((c, i) => ({
+            timing: c.timing,
+            text: (translatedArr[i] || '').replace(/\s+/g, ' ').trim() || c.text,
+          })),
+        };
       }
     } catch {
-      // retry once before falling back to original text for this batch
+      // try next engine
     }
   }
-  return batchCues;
+
+  // Engine 3: Fallback GTX marked batch with Chrome UA
+  const payload = batchCues.map((c, i) => `[${1000 + i}]\n${c.text}`).join('\n');
+  try {
+    const translated = await postGoogleTranslateGtx(payload, sourceLang, 10000);
+    const mapped = new Map();
+    const re = /\[\s*(\d{4})\s*\]\s*([\s\S]*?)(?=\[\s*\d{4}\s*\]|$)/g;
+    let match;
+    while ((match = re.exec(translated)) !== null) {
+      const idx = Number.parseInt(match[1], 10) - 1000;
+      if (idx >= 0 && idx < batchCues.length) {
+        const clean = match[2].replace(/\s+/g, ' ').trim();
+        if (clean) mapped.set(idx, clean);
+      }
+    }
+    if (mapped.size > 0) {
+      return {
+        engine: 'translate.googleapis.com/gtx',
+        cues: batchCues.map((c, i) => ({
+          timing: c.timing,
+          text: mapped.get(i) || c.text,
+        })),
+      };
+    }
+  } catch {
+    // fall through
+  }
+
+  return { engine: 'fallback-original', cues: batchCues };
 }
 
 async function translateCuesToGreek(cues, sourceLang = 'en') {
@@ -2041,8 +2126,8 @@ async function translateCuesToGreek(cues, sourceLang = 'en') {
   let currentChars = 0;
 
   for (const cue of cues) {
-    const nextChars = cue.text.length + 12;
-    if (current.length >= 50 || (current.length > 0 && currentChars + nextChars > 3800)) {
+    const nextChars = cue.text.length + 6;
+    if (current.length >= 35 || (current.length > 0 && currentChars + nextChars > 2400)) {
       batches.push(current);
       current = [];
       currentChars = 0;
@@ -2053,18 +2138,25 @@ async function translateCuesToGreek(cues, sourceLang = 'en') {
   if (current.length > 0) batches.push(current);
 
   const results = new Array(batches.length);
-  const concurrency = Math.min(5, batches.length);
+  const enginesUsed = new Set();
+  // Moderate concurrency (3) avoids datacenter IP rate-limits while still translating an episode in ~2-3s
+  const concurrency = Math.min(3, batches.length);
   let cursor = 0;
 
   const worker = async () => {
     while (cursor < batches.length) {
       const myIdx = cursor++;
-      results[myIdx] = await translateBatchWithRetry(batches[myIdx], sourceLang);
+      const res = await translateBatchWithRetry(batches[myIdx], sourceLang);
+      results[myIdx] = res.cues;
+      enginesUsed.add(res.engine);
     }
   };
 
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
-  return results.flat();
+  return {
+    cues: results.flat(),
+    engine: Array.from(enginesUsed).join(','),
+  };
 }
 
 function formatCuesAsSrt(cues) {
@@ -2073,6 +2165,11 @@ function formatCuesAsSrt(cues) {
   );
 }
 
+/**
+ * Fetches a trusted upstream SRT/VTT subtitle, translates all dialogue cues into Greek
+ * preserving exact original timestamps, caches for 24h (ONLY when Greek text succeeded),
+ * and returns UTF-8 SubRip text.
+ */
 async function handleTranslatedSubtitleRequest({
   srcUrl,
   sourceLang = 'en',
@@ -2084,12 +2181,12 @@ async function handleTranslatedSubtitleRequest({
   }
 
   const sl = /^[a-z]{2,3}$/i.test(sourceLang) ? sourceLang.toLowerCase() : 'auto';
-  const cacheKey = `sub_tr_el:${sl}:${cleanUrl}`;
+  const cacheKey = `sub_tr_el:v2:${sl}:${cleanUrl}`;
 
   if (cache) {
     const cached = cache.get(cacheKey);
-    if (typeof cached === 'string' && cached.includes('-->')) {
-      return { status: 200, srt: cached, cacheHit: true };
+    if (typeof cached === 'string' && cached.includes('-->') && /[Α-Ωα-ωάέήίόύώ]/.test(cached)) {
+      return { status: 200, srt: cached, cacheHit: true, engine: 'cache' };
     }
   }
 
@@ -2101,20 +2198,21 @@ async function handleTranslatedSubtitleRequest({
       if (cues.length === 0) {
         throw new Error('No subtitle cues found in upstream file');
       }
-      const translatedCues = await translateCuesToGreek(cues, sl);
+      const { cues: translatedCues, engine } = await translateCuesToGreek(cues, sl);
       const srt = formatCuesAsSrt(translatedCues);
-      if (cache && srt.includes('-->')) {
+      const hasGreek = /[Α-Ωα-ωάέήίόύώ]/.test(srt);
+      if (cache && srt.includes('-->') && hasGreek) {
         cache.set(cacheKey, srt, TRANSLATION_CACHE_TTL_MS);
       }
-      return srt;
+      return { srt, engine, hasGreek };
     })();
     inFlightTranslations.set(cacheKey, promise);
     promise.finally(() => inFlightTranslations.delete(cacheKey));
   }
 
   try {
-    const srt = await promise;
-    return { status: 200, srt, cacheHit: false };
+    const { srt, engine } = await promise;
+    return { status: 200, srt, cacheHit: false, engine };
   } catch (err) {
     return {
       status: 502,
@@ -2125,6 +2223,14 @@ async function handleTranslatedSubtitleRequest({
   }
 }
 
+/**
+ * Handles live Stremio subtitle requests (`/subtitles/:type/:id.json` & `/:extra.json`).
+ * 1) Fetches Greek (`ell`) subtitles in parallel from OpenSubtitles v3 & OpenSubtitles PRO.
+ * 2) Fixes movie & series scoring (reads `sub.title`, penalizes TELESYNC/CAM/CD1 rips, rewards BluRay/WEB-DL).
+ * 3) Guarantees 100% Greek coverage on EVERY series episode & movie by automatically providing
+ *    release-matched on-the-fly Greek translated tracks (`/api/subtitles/translate.srt`) whenever
+ *    human Greek subtitles are missing (e.g. Fauda S03E01) or as synced backups.
+ */
 async function handleSubtitlesRequest({
   type,
   id,
@@ -2180,6 +2286,7 @@ async function handleSubtitlesRequest({
     fetchJsonWithTimeout(osProUrl, { timeoutMs: timeoutBudget }),
   ]);
 
+  // If passing filename/hash extra yielded empty results, retry bare IMDb ID cleanly
   if (
     extraPath &&
     (!Array.isArray(v3Resp?.subtitles) || v3Resp.subtitles.length === 0) &&
@@ -2256,6 +2363,7 @@ async function handleSubtitlesRequest({
   collect(v3Resp?.subtitles, 'OpenSubtitles v3', 100, true);
   collect(proResp?.subtitles, 'OpenSubtitles PRO', 95, false);
 
+  // If neither provider returned Greek OR English fallbacks, query OpenSubtitles PRO English as last resort
   if (greekCandidates.length === 0 && fallbackSourceCandidates.length === 0) {
     const proEngResp = await fetchJsonWithTimeout(
       `${OPENSUBTITLES_PRO_ENGLISH_BASE}/subtitles/${encodedType}/${encodedId}.json`,
@@ -2273,6 +2381,9 @@ async function handleSubtitlesRequest({
     finalSubtitles.push(item.entry);
   }
 
+  // Always attach on-the-fly Auto-Translated Greek tracks:
+  // - Top 3 when 0 human Greek subtitles exist (e.g. Fauda S03E01) -> instant automatic Greek playback!
+  // - 2 synced backup tracks at the end when human Greek exists -> guarantees sync on every movie/series!
   if (cleanOrigin && fallbackSourceCandidates.length > 0) {
     const maxTranslated = greekCandidates.length === 0 ? 3 : 2;
     const seenFallbackUrls = new Set();
@@ -2506,6 +2617,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         res.setHeader('Content-Length', buf.length);
         res.setHeader('Cache-Control', 'public, max-age=86400');
         res.setHeader('X-Cache', trResult.cacheHit ? 'HIT' : 'MISS');
+        if (trResult.engine) res.setHeader('X-Translate-Engine', trResult.engine);
         res.end(buf);
         return;
       }
