@@ -119,8 +119,8 @@ function getConfig() {
   const cacheTtlSeconds = Math.max(10, parseIntSetting(process.env.CACHE_TTL_SECONDS, 300));
   const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4500)));
   const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
-  const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 22;
-  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
+  const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 100;
+  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 5) || 5);
 
   return {
     port,
@@ -517,7 +517,7 @@ function buildManifest(originUrl = 'http://localhost:3000') {
     version: '10.0.0',
     name: 'BestPlay Universal · All Streams Optimizer (EL)',
     description:
-      'Universal Aggregator & Stream Filter για ΟΛΑ τα Stremio Addons (Torrentio, Comet, Meteor, Sootio, StremThru, Torz). 100% H.264/AVC Playable Streams, αυθεντικός ήχος & συγχρονισμένοι Ελληνικοί Υπότιτλοι.',
+      'Universal Aggregator & Stream Filter για ΟΛΑ τα Stremio Addons (Torrentio, Comet, Meteor, Sootio, StremThru, Torz). 4K UHD Dolby Atmos & 1080p Playable Streams, αυθεντικός ήχος & 100% Ελληνικοί Υπότιτλοι (με αυτόματη μετάφραση).',
     logo: `${cleanOrigin}/logo-256.svg`,
     background: `${cleanOrigin}/background-1920.svg`,
     types: ['movie', 'series'],
@@ -802,33 +802,31 @@ const PUBLIC_TRACKER_SOURCES = [
   'tracker:udp://exodus.desync.com:6969/announce',
 ];
 
-// Always hard-blocked in every mode: foreign dubs, dub studios, Cyrillic/regional dubbed packs.
-const FOREIGN_DUB_PATTERN =
-  /(?<![a-z0-9])(dubbed|dub|multi[\s._-]*audio|multi[\s._-]*language|ita\.eng|ita\.ac3|sub\.ita|episodio|questione|pir8|odyssey|coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus\.dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german\.dl|czech|czdub|skdub|d[ií]l|bgaudio|4play)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇪🇸|🇲🇽|🇮🇹|🇧🇬|🇵🇱|🇹🇷|🇮🇳|🇨🇿|🇸🇰|🇩🇪|🇵🇹|🇧🇷/i;
+// Pure foreign-only dub releases (blocked in Tier-1 & Tier-2 unless original English track is explicitly present)
+const PURE_FOREIGN_DUB_PATTERN =
+  /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus\.dub|castellano|mejortorrent|descargas\d*|temporada|latino|lektor|dublado|vff|vfq|truefrench|german\.dl|czdub|skdub|bgaudio|sub\.ita|pir8|odyssey|4play)(?![a-z0-9])|[\u0400-\u04FF]/i;
 
-// Always hard-blocked in every mode: unplayable containers, amateur captures, AV1, lossless audio.
+const EXPLICIT_ORIGINAL_AUDIO_PATTERN =
+  /(?<![a-z0-9])(eng|english|original|hebrew|heb)(?![a-z0-9])|🇬🇧|🇺🇸|🇮🇱/i;
+
+// True unplayable trash: CAM/TS/SCR captures, 3D, 8K, raw disc ISOs/archives.
+// 4K UHD (2160p), HEVC/x265, 10-bit, Dolby Vision, HDR10/HDR10+, Dolby Atmos, TrueHD, DTS-HD/DTS:X are ALL UNLOCKED!
 const HARD_UNPLAYABLE_PATTERN =
-  /(?<![a-z0-9])(h\.?266|vvc|av1|10bit|10-bit|hi10|dv|dolby[\s._-]*vision|dovi|hdr|hdr10|hdr10plus|4320p|8k|3d|divx|xvid|truehd|dts|dts-hd|dtshd|dts-ma|dts-x|dtsx|cam|hdcam|camrip|ts|hdts|telesync|pdvd|telecine|tc|scr|screener|dvdscr|workprint|exyusubs|chs\.eng)(?![a-z0-9])|\.(avi|wmv|flv|m2ts|iso|ts|vob|rmvb)(?=$|[\s\]\)])/i;
+  /(?<![a-z0-9])(h\.?266|vvc|4320p|8k|3d|cam|hdcam|camrip|ts|hdts|telesync|pdvd|telecine|tc|scr|screener|dvdscr|workprint|exyusubs|chs\.eng)(?![a-z0-9])|\.(iso|vob|rmvb|rar|zip|exe)(?=$|[\s\]\)])/i;
 
-// Blocked in Tier-1 & Tier-2: burned-in/hardcoded subtitles & Israeli broadcast UHDTV rips (which burn Hebrew subs into video pixels).
+// Blocked in Tier-1: burned-in/hardcoded subtitles & Israeli broadcast UHDTV rips (allowed in Tier-2 fallback when zero clean streams exist).
 const HARDCODED_SUBS_PATTERN =
   /(?<![a-z0-9])(hardcoded|hardsub|hardsubs|hc-?sub|hc-?subs|korsub|korsubs|burned|uhdtv|sweet[\s._-]*star)(?![a-z0-9])/i;
 
-// Blocked in Tier-1 (Strict H.264/AVC Safe Mode); allowed ONLY in Tier-2 Original-Audio fallback when zero H.264 original-language streams exist.
-const HEVC_OR_4K_PATTERN = /(?<![a-z0-9])(x265|hevc|h\.?265|2160p|4k)(?![a-z0-9])/i;
-
 const UNCACHED_DEBRID_PATTERN =
   /(\[[A-Z]{2}\s*download\]|\[RD\s*⏳\]|⏳|\buncached\b|downloading\s+to\s+debrid|not\s+cached)/i;
-
-const SAFE_HD_SIGNAL_PATTERN =
-  /(?<![a-z0-9])(x264|h\.?264|avc|1080p|720p|web-?dl|webrip|bluray|brrip|web)(?![a-z0-9])/i;
 
 const FORBIDDEN_LOCAL_URL_PATTERN = /(localhost|127\.0\.0\.1|0\.0\.0\.0|trycloudflare\.com|sample-stream)/i;
 const PLACEHOLDER_VIDEO_URL_PATTERN =
   /(\/status\/video\/|\/videos\/downloading|\/videos\/failed|downloading\.mp4|slate\.elfhosted\.com|infringement|rate_?limit|uncached)/i;
 const REGIONAL_DUB_PENALTY_PATTERN =
-  /(?<![a-z0-9])(multi|dual|ita|italian|french|german|spanish|rus|hindi|hin)(?![a-z0-9])|🇫🇷/i;
-const MIN_REAL_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB floor blocks 100KB-15MB debrid status/error videos
+  /(?<![a-z0-9])(ita|italian|french|german|spanish|rus|hindi|hin|dubbed|episodio|d[ií]l)(?![a-z0-9])|🇷🇺|🇪🇸|🇲🇽|🇮🇹|🇧🇬|🇵🇱|🇹🇷|🇮🇳|🇨🇿|🇸🇰|🇩🇪|🇵🇹|🇧🇷|🇫🇷/i;
+const MIN_REAL_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB floor blocks status/error clips while allowing shorter episodes
 
 function encodeJsonBase64(obj) {
   return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
@@ -838,46 +836,91 @@ function encodeJsonBase64Url(obj) {
   return encodeJsonBase64(obj).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-const MICRO_COMPRESS_PATTERN = /(?<![a-z0-9])(yify|yts|psa|galaxyrg|pahe|megusta|etrg|rarbg[\s._-]*2gb)(?![a-z0-9])/i;
+const MICRO_COMPRESS_PATTERN =
+  /(?<![a-z0-9])(yify|yts|psa|galaxyrg|pahe|megusta|etrg|rarbg[\s._-]*2gb)(?![a-z0-9])/i;
 const SOURCE_BLURAY_REMUX_PATTERN = /(?<![a-z0-9])(remux)(?![a-z0-9])/i;
-const SOURCE_BLURAY_PATTERN = /(?<![a-z0-9])(bluray|blu-ray|bdrip|bdremux)(?![a-z0-9])/i;
+const SOURCE_BLURAY_PATTERN = /(?<![a-z0-9])(uhd[\s._-]*blu-?ray|bluray|blu-ray|bdrip|bdremux)(?![a-z0-9])/i;
 const SOURCE_WEBDL_PATTERN = /(?<![a-z0-9])(web-?dl|nf[\s._-]*web|amzn[\s._-]*web|atvp|dsnp|hmax)(?![a-z0-9])/i;
-const SOURCE_WEBRIP_PATTERN = /(?<![a-z0-9])(webrip|brrip)(?![a-z0-9])/i;
-const SOURCE_HDTV_PATTERN = /(?<![a-z0-9])(hdtv|pdtv)(?![a-z0-9])/i;
+const SOURCE_WEBRIP_PATTERN = /(?<![a-z0-9])(webrip|brrip|web)(?![a-z0-9])/i;
+const SOURCE_HDTV_PATTERN = /(?<![a-z0-9])(hdtv|pdtv|dvdrip)(?![a-z0-9])/i;
 
 function detectSourceQuality(text) {
-  if (SOURCE_BLURAY_REMUX_PATTERN.test(text)) return { label: 'BluRay REMUX', score: 1050 };
-  if (SOURCE_BLURAY_PATTERN.test(text)) return { label: 'BluRay', score: 900 };
-  if (SOURCE_WEBDL_PATTERN.test(text)) return { label: 'WEB-DL', score: 650 };
-  if (SOURCE_WEBRIP_PATTERN.test(text)) return { label: 'WEBRip', score: 300 };
-  if (SOURCE_HDTV_PATTERN.test(text)) return { label: 'HDTV', score: 120 };
-  return { label: 'HD', score: 180 };
+  if (SOURCE_BLURAY_REMUX_PATTERN.test(text)) return { label: 'BluRay REMUX', score: 1200 };
+  if (SOURCE_BLURAY_PATTERN.test(text)) return { label: 'BluRay', score: 1000 };
+  if (SOURCE_WEBDL_PATTERN.test(text)) return { label: 'WEB-DL', score: 750 };
+  if (SOURCE_WEBRIP_PATTERN.test(text)) return { label: 'WEBRip', score: 420 };
+  if (SOURCE_HDTV_PATTERN.test(text)) return { label: 'HDTV', score: 180 };
+  return { label: 'HD', score: 150 };
 }
 
-function scoreBitrateQuality(sizeGb, mediaType, isMicroCompressed) {
+function detectHdrTags(text) {
+  const hasDv = /(?<![a-z0-9])(dv|dovi|dolby[\s._-]*vision)(?![a-z0-9])/i.test(text);
+  const hasHdr10Plus = /(?<![a-z0-9])(hdr10\+|hdr10plus)(?![a-z0-9])/i.test(text);
+  const hasHdr = /(?<![a-z0-9])(hdr10|hdr)(?![a-z0-9])/i.test(text);
+  if (hasDv && (hasHdr10Plus || hasHdr)) return { label: 'DV/HDR', score: 850 };
+  if (hasDv) return { label: 'Dolby Vision', score: 700 };
+  if (hasHdr10Plus) return { label: 'HDR10+', score: 650 };
+  if (hasHdr) return { label: 'HDR10', score: 550 };
+  return { label: '', score: 0 };
+}
+
+function detectAudioInfo(text) {
+  const hasAtmos = /(?<![a-z0-9])atmos(?![a-z0-9])/i.test(text);
+  const hasTrueHd = /(?<![a-z0-9])truehd(?![a-z0-9])/i.test(text);
+  const hasDtsX = /(?<![a-z0-9])(dts-?x|dtsx)(?![a-z0-9])/i.test(text);
+  const hasDtsHd = /(?<![a-z0-9])(dts-?hd|dtshd|dts-?ma)(?![a-z0-9])/i.test(text);
+  const hasDdp = /(?<![a-z0-9])(ddp|dd\+|eac3|e-ac-?3)(?![a-z0-9])/i.test(text);
+  const hasDts = /(?<![a-z0-9])dts(?![a-z0-9])/i.test(text);
+  const hasAc3 = /(?<![a-z0-9])(ac3|dd5\.?1|dd[\s._-]*5[\s._-]*1)(?![a-z0-9])/i.test(text);
+  const hasAac = /(?<![a-z0-9])aac(?![a-z0-9])/i.test(text);
+  const hasOpus = /(?<![a-z0-9])opus(?![a-z0-9])/i.test(text);
+
+  if (hasAtmos && hasTrueHd) return { label: 'Dolby Atmos (TrueHD)', shortTag: 'Atmos', score: 1550, isAtmos: true };
+  if (hasAtmos && hasDdp) return { label: 'Dolby Atmos (DD+)', shortTag: 'Atmos', score: 1400, isAtmos: true };
+  if (hasAtmos) return { label: 'Dolby Atmos', shortTag: 'Atmos', score: 1350, isAtmos: true };
+  if (hasTrueHd) return { label: 'TrueHD 7.1', shortTag: 'TrueHD', score: 950, isAtmos: false };
+  if (hasDtsX) return { label: 'DTS:X', shortTag: 'DTS:X', score: 920, isAtmos: false };
+  if (hasDtsHd) return { label: 'DTS-HD MA', shortTag: 'DTS-HD', score: 850, isAtmos: false };
+  if (hasDdp) return { label: 'DD+ 5.1', shortTag: 'DD+', score: 520, isAtmos: false };
+  if (hasDts) return { label: 'DTS 5.1', shortTag: 'DTS', score: 420, isAtmos: false };
+  if (hasAc3) return { label: 'DD 5.1', shortTag: 'DD 5.1', score: 340, isAtmos: false };
+  if (hasAac) return { label: 'AAC', shortTag: 'AAC', score: 220, isAtmos: false };
+  if (hasOpus) return { label: 'OPUS', shortTag: 'OPUS', score: 180, isAtmos: false };
+  return { label: 'Stereo/Original', shortTag: '', score: 100, isAtmos: false };
+}
+
+function scoreBitrateQuality(sizeGb, mediaType, resolution, isMicroCompressed) {
   let score = 0;
   if (mediaType === 'series') {
-    if (sizeGb >= 1.5 && sizeGb <= 6) {
-      score += 1200 + Math.round(sizeGb * 130);
-    } else if (sizeGb > 6 && sizeGb <= 12) {
-      score += 1100 + Math.round(Math.min(sizeGb, 12) * 65);
-    } else if (sizeGb >= 0.8 && sizeGb < 1.5) {
+    if (resolution === '4K' && sizeGb >= 3 && sizeGb <= 25) {
+      score += 1100 + Math.round(Math.min(sizeGb, 15) * 45);
+    } else if (sizeGb >= 1.5 && sizeGb <= 10) {
+      score += 950 + Math.round(Math.min(sizeGb, 8) * 80);
+    } else if (sizeGb >= 0.7 && sizeGb < 1.5) {
       score += 400 + Math.round(sizeGb * 100);
-    } else if (sizeGb > 0 && sizeGb < 0.8) {
-      score -= 800;
+    } else if (sizeGb > 0 && sizeGb < 0.7) {
+      score -= 350;
     }
   } else {
-    // Movies: prefer crisp high-bitrate 4 GB - 22 GB BluRay/WEB-DL releases over tiny rips
-    if (sizeGb >= 4 && sizeGb <= 22) {
-      score += 1400 + Math.round(sizeGb * 60);
-    } else if (sizeGb >= 2.5 && sizeGb < 4) {
-      score += 450 + Math.round(sizeGb * 50);
-    } else if (sizeGb > 0 && sizeGb < 2.5) {
-      score -= 1000;
+    // Movies: reward full high-bitrate 4K UHD REMUX / BluRay (20-95 GB) AND crisp 1080p (5-25 GB)
+    if (resolution === '4K') {
+      if (sizeGb >= 25 && sizeGb <= 95) {
+        score += 1700 + Math.round(Math.min(sizeGb, 85) * 14);
+      } else if (sizeGb >= 10 && sizeGb < 25) {
+        score += 1300 + Math.round(sizeGb * 25);
+      } else if (sizeGb >= 4 && sizeGb < 10) {
+        score += 750;
+      }
+    } else if (sizeGb >= 5 && sizeGb <= 35) {
+      score += 1100 + Math.round(Math.min(sizeGb, 20) * 35);
+    } else if (sizeGb >= 2 && sizeGb < 5) {
+      score += 500;
+    } else if (sizeGb > 0 && sizeGb < 2) {
+      score -= 600;
     }
   }
   if (isMicroCompressed) {
-    score -= 900;
+    score -= 750;
   }
   return score;
 }
@@ -886,8 +929,8 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
   const defaults = {
     debridProvider: envConfig.debridProvider || 'realdebrid',
     apiKey: envConfig.debridApiKey || '',
-    maxSizeGb: envConfig.maxStreamSizeGb || 22,
-    maxResults: envConfig.maxStreamResults || 1,
+    maxSizeGb: envConfig.maxStreamSizeGb || 100,
+    maxResults: envConfig.maxStreamResults || 5,
   };
 
   if (!configStr || typeof configStr !== 'string') return defaults;
@@ -960,23 +1003,18 @@ function formatSizeLabel(sizeGb) {
 }
 
 function detectResolution(text) {
-  if (/(?<![a-z0-9])(2160p|4k)(?![a-z0-9])/i.test(text)) return '4K';
+  if (/(?<![a-z0-9])(2160p|4k|uhd)(?![a-z0-9])/i.test(text)) return '4K';
+  if (/(?<![a-z0-9])1440p(?![a-z0-9])/i.test(text)) return '1440p';
   if (/(?<![a-z0-9])1080p(?![a-z0-9])/i.test(text)) return '1080p';
   if (/(?<![a-z0-9])720p(?![a-z0-9])/i.test(text)) return '720p';
+  if (/(?<![a-z0-9])(480p|576p|dvdrip)(?![a-z0-9])/i.test(text)) return 'SD';
   return 'HD';
 }
 
 function detectVideoCodec(text) {
+  if (/(?<![a-z0-9])av1(?![a-z0-9])/i.test(text)) return 'AV1';
   if (/(?<![a-z0-9])(x265|hevc|h\.?265)(?![a-z0-9])/i.test(text)) return 'H.265/HEVC';
   return 'H.264/AVC';
-}
-
-function detectAudioCodec(text) {
-  if (/(?<![a-z0-9])aac(?![a-z0-9])/i.test(text)) return 'AAC';
-  if (/(?<![a-z0-9])opus(?![a-z0-9])/i.test(text)) return 'OPUS';
-  if (/(?<![a-z0-9])(ddp|dd\+|eac3)(?![a-z0-9])/i.test(text)) return 'DD+';
-  if (/(?<![a-z0-9])(ac3|dd5\.?1)(?![a-z0-9])/i.test(text)) return 'DD 5.1';
-  return 'AAC/Stereo';
 }
 
 function extractSeeders(text, streamObj) {
@@ -988,6 +1026,7 @@ function extractSeeders(text, streamObj) {
 }
 
 function detectSourceLabel(text, providerTag) {
+  if (providerTag) return providerTag;
   const engineMatch = text.match(/⚙️\s*([^\n|]+)/);
   if (engineMatch) return engineMatch[1].trim();
   if (/torrentio/i.test(text)) return 'Torrentio RD+';
@@ -995,7 +1034,7 @@ function detectSourceLabel(text, providerTag) {
   if (/meteor/i.test(text)) return 'Meteor RD+';
   if (/sootio/i.test(text)) return 'Sootio RD+';
   if (/mediafusion/i.test(text)) return 'MediaFusion RD+';
-  return providerTag || 'Torrentio RD+';
+  return 'BestPlay RD+';
 }
 
 function extractDisplayFilename(streamObj) {
@@ -1008,24 +1047,103 @@ function extractDisplayFilename(streamObj) {
     .map((l) => l.replace(/^[📄📁🎬⭐\s]+/, '').trim())
     .filter(Boolean);
   for (const line of lines) {
-    if (/\.(mp4|mkv|m4v|webm)(?:\b|$)/i.test(line)) return line;
+    if (/\.(mp4|mkv|m4v|webm|avi)(?:\b|$)/i.test(line)) return line;
   }
-  return lines[0] || 'Verified.1080p.H264.RD.Stream';
+  return lines[0] || 'BestPlay.Verified.Stream';
+}
+
+function normalizeFileFingerprint(filename) {
+  return String(filename || '')
+    .toLowerCase()
+    .replace(/\.(mkv|mp4|avi|m4v|webm)$/i, '')
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 64);
 }
 
 /**
- * Strictly filters raw upstream Stremio streams and ranks H.264/AVC safe playable releases.
- * Defaults to 1 single top stream (`maxResults = 1`) for BestPlay 1-Stream Auto-Play.
+ * Picks a diverse top-N lineup so movies always expose:
+ * - #1 & #2: Max 4K UHD Dolby Atmos / DV / HDR ("στο τέρμα")
+ * - #3: Lighter/fast 4K (if available) or next-best distinct release
+ * - #4 & #5: 1080p Full HD safe fallback (preferring H.264/AVC)
+ */
+function selectDiverseCandidates(candidates, maxResults, mediaType) {
+  if (candidates.length <= maxResults) return candidates;
+  if (maxResults <= 1) return candidates.slice(0, 1);
+
+  const chosen = [];
+  const chosenSet = new Set();
+  const seenFingerprints = new Set();
+
+  const tryPick = (predicate) => {
+    for (const c of candidates) {
+      if (chosen.length >= maxResults) return false;
+      if (chosenSet.has(c)) continue;
+      if (!predicate(c)) continue;
+      const fp = normalizeFileFingerprint(c.meta.displayFile);
+      if (fp && seenFingerprints.has(fp)) continue;
+      chosen.push(c);
+      chosenSet.add(c);
+      if (fp) seenFingerprints.add(fp);
+      return true;
+    }
+    return false;
+  };
+
+  if (mediaType === 'movie') {
+    // 1. Absolute Best 4K Dolby Atmos (or top 4K)
+    tryPick((c) => c.meta.resolution === '4K' && c.meta.isAtmos);
+    // 2. Second 4K UHD (Atmos/TrueHD/DV/HDR)
+    tryPick((c) => c.meta.resolution === '4K');
+    // 3. Faster/lighter 4K WEB-DL/BluRay (<= 28 GB) if we already picked a huge REMUX
+    if (chosen.length > 0 && chosen[0].meta.sizeGb > 30) {
+      tryPick((c) => c.meta.resolution === '4K' && c.meta.sizeGb > 0 && c.meta.sizeGb <= 28);
+    }
+    // 4. Top 1080p H.264/AVC Safe Fallback (for smooth play on any device/browser)
+    tryPick((c) => c.meta.resolution === '1080p' && c.meta.videoCodec === 'H.264/AVC');
+    // 5. Any remaining top 1080p fallback
+    tryPick((c) => c.meta.resolution === '1080p');
+  } else {
+    // Series: Best 4K/Atmos (if exists) -> Top 1080p -> Distinct 1080p H.264 -> Any remaining top
+    tryPick((c) => c.meta.resolution === '4K');
+    tryPick((c) => c.meta.resolution === '1080p');
+    tryPick((c) => c.meta.resolution === '1080p' && c.meta.videoCodec === 'H.264/AVC');
+  }
+
+  // Fill any remaining slots with highest-scoring unique releases
+  for (const c of candidates) {
+    if (chosen.length >= maxResults) break;
+    if (chosenSet.has(c)) continue;
+    const fp = normalizeFileFingerprint(c.meta.displayFile);
+    if (fp && seenFingerprints.has(fp)) continue;
+    chosen.push(c);
+    chosenSet.add(c);
+    if (fp) seenFingerprints.add(fp);
+  }
+
+  // If still fewer than maxResults (e.g., all duplicates from different providers), fill from different providers
+  for (const c of candidates) {
+    if (chosen.length >= maxResults) break;
+    if (chosenSet.has(c)) continue;
+    chosen.push(c);
+    chosenSet.add(c);
+  }
+
+  return chosen;
+}
+
+/**
+ * Filters raw upstream Stremio streams and ranks 4K UHD Dolby Atmos + HDR/DV at the top
+ * while keeping crisp 1080p safe fallbacks and guaranteeing zero-empty coverage.
  */
 function filterAndRankStreams(
   rawStreams,
   {
     type = 'movie',
     hasDebrid = false,
-    maxSizeGb = 22,
-    maxResults = 1,
-    allowOriginalHevcFallback = false,
+    maxSizeGb = 100,
+    maxResults = 5,
     allowHardcodedSubFallback = false,
+    allowRelaxedFallback = false,
   } = {}
 ) {
   if (!Array.isArray(rawStreams)) {
@@ -1057,8 +1175,8 @@ function filterAndRankStreams(
         recordReject('missing_direct_url');
         continue;
       }
-      if (FORBIDDEN_LOCAL_URL_PATTERN.test(String(s.url))) {
-        recordReject('forbidden_local_url');
+      if (FORBIDDEN_LOCAL_URL_PATTERN.test(String(s.url)) || PLACEHOLDER_VIDEO_URL_PATTERN.test(String(s.url))) {
+        recordReject('forbidden_or_placeholder_url');
         continue;
       }
     } else if (!(s.url || s.infoHash)) {
@@ -1076,42 +1194,28 @@ function filterAndRankStreams(
       continue;
     }
 
-    if (/\[cloud\]|personal/i.test(inspectText) && !/1080p|x264|h\.?264|avc/i.test(inspectText)) {
-      recordReject('personal_cloud_unverified');
-      continue;
-    }
-
-    const dubMatch = inspectText.match(FOREIGN_DUB_PATTERN);
-    if (dubMatch) {
-      recordReject(`blocked_dub_${dubMatch[0].toLowerCase()}`);
-      continue;
-    }
-
     const hardMatch = inspectText.match(HARD_UNPLAYABLE_PATTERN);
     if (hardMatch) {
       recordReject(`blocked_${hardMatch[0].toLowerCase()}`);
       continue;
     }
 
+    if (!allowRelaxedFallback) {
+      const dubMatch = inspectText.match(PURE_FOREIGN_DUB_PATTERN);
+      if (dubMatch && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText)) {
+        recordReject(`blocked_dub_${dubMatch[0].toLowerCase()}`);
+        continue;
+      }
+    }
+
     const hcMatch = inspectText.match(HARDCODED_SUBS_PATTERN);
-    if (hcMatch && !allowHardcodedSubFallback) {
+    if (hcMatch && !allowHardcodedSubFallback && !allowRelaxedFallback) {
       recordReject(`blocked_${hcMatch[0].toLowerCase()}`);
       continue;
     }
 
-    const hevcOr4kMatch = inspectText.match(HEVC_OR_4K_PATTERN);
-    if (hevcOr4kMatch && !allowOriginalHevcFallback) {
-      recordReject(`blocked_${hevcOr4kMatch[0].toLowerCase()}`);
-      continue;
-    }
-
-    if (!SAFE_HD_SIGNAL_PATTERN.test(inspectText) && !allowOriginalHevcFallback && !allowHardcodedSubFallback) {
-      recordReject('missing_hd_avc_signal');
-      continue;
-    }
-
     const sizeGb = extractSizeGb(inspectText, s.behaviorHints?.videoSize);
-    if (sizeGb > maxSizeGb) {
+    if (!allowRelaxedFallback && sizeGb > maxSizeGb) {
       recordReject('exceeds_max_size');
       continue;
     }
@@ -1130,11 +1234,10 @@ function filterAndRankStreams(
 
     const resolution = detectResolution(inspectText);
     const videoCodec = detectVideoCodec(inspectText);
-    const shortCodec = videoCodec === 'H.265/HEVC' ? 'HEVC' : 'H.264';
+    const shortCodec = videoCodec === 'H.265/HEVC' ? 'HEVC' : videoCodec === 'AV1' ? 'AV1' : 'H.264';
+    const hdrInfo = detectHdrTags(inspectText);
+    const audioInfo = detectAudioInfo(inspectText);
     const sourceQuality = detectSourceQuality(inspectText);
-    const hasExplicitAvc = /(?<![a-z0-9])(x264|h\.?264|avc)(?![a-z0-9])/i.test(inspectText);
-    const audioCodec = detectAudioCodec(inspectText);
-    const isMp4 = /\.mp4(?=$|[\s\]\)])/i.test(displayFile) || /\.mp4(?=$|[\s\]\)])/i.test(inspectText);
     const isMicroCompressed = MICRO_COMPRESS_PATTERN.test(inspectText);
     const seeders = extractSeeders(inspectText, s);
     const sourceLabel = detectSourceLabel(inspectText, s._sourceProvider);
@@ -1143,44 +1246,74 @@ function filterAndRankStreams(
     const isCometDirect = /comet/i.test(String(s.url || ''));
     const isMeteorDirect = /meteor/i.test(String(s.url || ''));
 
-    const hasExplicitSeedCount = /(?:👤|👥)\s*\d+/.test(inspectText) || typeof s?.behaviorHints?.seeders === 'number';
+    const hasExplicitSeedCount =
+      /(?:👤|👥)\s*\d+/.test(inspectText) || typeof s?.behaviorHints?.seeders === 'number';
     const isDeadP2p = !s.url && hasExplicitSeedCount && seeders === 0;
-    const hasRegionalDubPenalty = REGIONAL_DUB_PENALTY_PATTERN.test(inspectText);
-    const isPureOriginalFlag = /🇮🇱|🇬🇧|🇺🇸|original|hebrew/i.test(inspectText) && !/🇫🇷|multi/i.test(inspectText);
+    const hasRegionalPenalty =
+      REGIONAL_DUB_PENALTY_PATTERN.test(inspectText) && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText);
+    const isPureOriginal = EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText) && !hasRegionalPenalty;
 
-    const bitrateScore = scoreBitrateQuality(sizeGb, type, isMicroCompressed);
-    const audioScore =
-      audioCodec === 'DD+' || audioCodec === 'DD 5.1'
-        ? 180
-        : audioCodec === 'AAC'
-          ? 150
-          : audioCodec === 'OPUS'
-            ? 120
-            : 80;
+    const resolutionScore =
+      type === 'movie'
+        ? resolution === '4K'
+          ? 3400
+          : resolution === '1440p'
+            ? 2200
+            : resolution === '1080p'
+              ? 1800
+              : resolution === '720p'
+                ? 850
+                : 250
+        : resolution === '4K'
+          ? 2500
+          : resolution === '1080p'
+            ? 1950
+            : resolution === '720p'
+              ? 1000
+              : 350;
 
-    // Maximum Safe Quality ranking: Resolution (1080p) > High-Bitrate Sweet Spot (4-22GB Movie / 1.5-6GB Series)
-    // > Source Quality (BluRay/REMUX > WEB-DL > WEBRip > HDTV) > Explicit H.264 > Audio > MP4 tie-breaker.
+    const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
+    const av1Penalty = videoCodec === 'AV1' ? -300 : 0;
+
     const score =
       (s.url ? 10000 : 0) +
-      (resolution === '1080p' ? 1500 : resolution === '4K' ? 900 : resolution === '720p' ? 400 : 0) +
+      resolutionScore +
+      audioInfo.score +
+      hdrInfo.score +
       bitrateScore +
       sourceQuality.score +
-      (hasExplicitAvc ? 300 : 0) +
-      audioScore +
-      (isMp4 ? 60 : 0) +
-      (isPureOriginalFlag ? 500 : 0) +
-      (hasRegionalDubPenalty ? -700 : 0) +
+      av1Penalty +
+      (isPureOriginal ? 350 : 0) +
+      (hasRegionalPenalty ? -900 : 0) +
       (isTorrentioDirect ? 140 : isCometDirect ? 110 : isMeteorDirect ? 80 : 0) +
       (isDeadP2p ? -3000 : 0) +
-      Math.min(seeders, 120);
+      Math.min(seeders, 150);
 
-    const statusTag = s.url ? `Instant [RD+] HTTPS · ${sourceQuality.label} · Original Audio` : 'P2P Swarm H.264';
-    const streamName = s.url
-      ? `BestPlay [RD+] ⚡\n${resolution} · ${shortCodec}`
-      : `BestPlay ⚡\n${resolution} · ${shortCodec}`;
+    const badgeParts = [resolution === '4K' ? '2160p' : resolution];
+    if (hdrInfo.label) badgeParts.push(hdrInfo.label === 'Dolby Vision' ? 'DV' : hdrInfo.label);
+    if (audioInfo.shortTag) badgeParts.push(audioInfo.shortTag);
+    else badgeParts.push(shortCodec);
 
-    const metaLineParts = [`🎬 ${videoCodec}`, `🔊 ${audioCodec}`, `💾 ${formatSizeLabel(sizeGb)}`];
+    const tierLabel =
+      resolution === '4K' && audioInfo.isAtmos
+        ? 'BestPlay 4K ATMOS ⚡'
+        : resolution === '4K'
+          ? 'BestPlay 4K UHD ⚡'
+          : s.url
+            ? 'BestPlay [RD+] ⚡'
+            : 'BestPlay ⚡';
+
+    const streamName = `${tierLabel}\n${badgeParts.join(' · ')}`;
+
+    const metaLineParts = [`🎬 ${videoCodec}`];
+    if (hdrInfo.label) metaLineParts.push(`🌈 ${hdrInfo.label}`);
+    metaLineParts.push(`🔊 ${audioInfo.label}`);
+    metaLineParts.push(`💾 ${formatSizeLabel(sizeGb)}`);
     if (seeders > 0) metaLineParts.push(`👤 ${seeders}`);
+
+    const statusTag = s.url
+      ? `Instant [RD+] HTTPS · ${sourceQuality.label}`
+      : `P2P Swarm · ${sourceQuality.label}`;
 
     const formattedTitle = [
       displayFile,
@@ -1213,13 +1346,15 @@ function filterAndRankStreams(
       meta: {
         resolution,
         videoCodec,
-        audioCodec,
+        audioCodec: audioInfo.label,
+        isAtmos: audioInfo.isAtmos,
+        hdr: hdrInfo.label,
         sourceQuality: sourceQuality.label,
         sizeGb,
         sizeLabel: formatSizeLabel(sizeGb),
         seeders,
         sourceLabel,
-        isMp4,
+        displayFile,
         hasDirectUrl: Boolean(s.url),
       },
       stream: normalized,
@@ -1227,7 +1362,7 @@ function filterAndRankStreams(
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  const selected = candidates.slice(0, Math.max(1, maxResults));
+  const selected = selectDiverseCandidates(candidates, Math.max(1, maxResults), type);
 
   return {
     streams: selected.map((c) => c.stream),
@@ -1244,11 +1379,12 @@ function filterAndRankStreams(
 
 function buildTorrentioUrl(type, id, config, hasDebrid) {
   const parts = [
-    'providers=yts,eztv,1337x,torrentgalaxy,thepiratebay,rarbg,kickasstorrents,magnetdl',
+    'providers=yts,eztv,rarbg,1337x,thepiratebay,kickasstorrents,torrentgalaxy,magnetdl,nyaasi',
     hasDebrid ? 'sort=qualitysize' : 'sort=qualityseeders',
   ];
   if (hasDebrid) {
-    parts.push('qualityfilter=4k,hdrall,dolbyvision,dolbyvisionwithhdr,threed,480p,other,scr,cam,unknown');
+    // Only filter real trash (3D, screeners, CAMs) — 4K, HDR, Dolby Vision & Dolby Atmos are 100% UNLOCKED!
+    parts.push('qualityfilter=threed,scr,cam,unknown');
     parts.push('debridoptions=nodownloadlinks,nocatalog');
     parts.push(`${config.debridProvider}=${config.apiKey}`);
   }
@@ -1257,7 +1393,7 @@ function buildTorrentioUrl(type, id, config, hasDebrid) {
 
 function buildCometConfigBase64(config) {
   return encodeJsonBase64({
-    maxResultsPerResolution: 10,
+    maxResultsPerResolution: 15,
     maxSize: 0,
     cachedOnly: true,
     sortCachedUncachedTogether: false,
@@ -1271,16 +1407,16 @@ function buildCometConfigBase64(config) {
     languages: {
       required: [],
       allowed: [],
-      exclude: ['ru', 'fr', 'es', 'de', 'it', 'pt', 'pl', 'hi', 'tr', 'ar'],
+      exclude: ['ru', 'hi'],
       preferred: ['el', 'en'],
     },
     resolutions: {
-      r2160p: false,
-      r1440p: false,
+      r2160p: true,
+      r1440p: true,
       r1080p: true,
       r720p: true,
-      r576p: false,
-      r480p: false,
+      r576p: true,
+      r480p: true,
       r360p: false,
       r240p: false,
       unknown: false,
@@ -1295,7 +1431,7 @@ function buildMeteorUrl(type, id, config) {
     removeTrash: true,
     removeSamples: true,
     exclude3D: true,
-    maxResults: 25,
+    maxResults: 30,
     maxPerResolution: 15,
     allowP2P: false,
   });
@@ -1318,7 +1454,7 @@ function buildSootioUrl(type, id, config) {
       DebridApiKey: config.apiKey,
       ScrapersConfigured: true,
       minSize: 0,
-      maxSize: Math.round(config.maxSizeGb || 20),
+      maxSize: Math.round(config.maxSizeGb || 100),
       ShowCatalog: false,
     })
   );
@@ -1327,7 +1463,8 @@ function buildSootioUrl(type, id, config) {
 
 /**
  * Handles live Stremio stream requests (`/stream/:type/:id.json`, `/:extra.json`, `/:config/stream/...`).
- * Zero mock fallbacks: always resolves from live upstream sources or returns `{ streams: [] }`.
+ * Unlocks 4K UHD + Dolby Vision/HDR + Dolby Atmos for big movies & series, while keeping
+ * 1080p safe fallbacks and multi-tier zero-empty resilience across all 5 upstream RD+ providers.
  */
 async function handleStreamRequest({
   type,
@@ -1336,7 +1473,7 @@ async function handleStreamRequest({
   envConfig = {},
   cache = null,
   cacheTtlMs = 300_000,
-  httpTimeoutMs = 4500,
+  httpTimeoutMs = 5000,
   simulateTimeout = false,
 }) {
   const cleanId = String(id || '').trim();
@@ -1358,7 +1495,7 @@ async function handleStreamRequest({
       !parsedConfig.apiKey.includes('YOUR_')
   );
 
-  const cacheKey = `stream:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v11:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1372,7 +1509,7 @@ async function handleStreamRequest({
     }
   }
 
-  const timeoutBudget = Math.min(Number(httpTimeoutMs) || 4500, 5500);
+  const timeoutBudget = Math.max(4500, Math.min(Number(httpTimeoutMs) || 5500, 6000));
   const encodedType = encodeURIComponent(type);
   const encodedId = encodeURIComponent(cleanId);
 
@@ -1402,7 +1539,7 @@ async function handleStreamRequest({
         simulateTimeout,
       }).then((d) => ({ provider: 'Meteor RD+', data: d })),
       fetchJsonWithTimeout(buildSootioUrl(type, cleanId, parsedConfig), {
-        timeoutMs: Math.min(timeoutBudget, 4000),
+        timeoutMs: Math.min(timeoutBudget, 4500),
         simulateTimeout,
       }).then((d) => ({ provider: 'Sootio RD+', data: d }))
     );
@@ -1427,176 +1564,144 @@ async function handleStreamRequest({
     }
   }
 
-  const desiredCount = Math.max(1, parsedConfig.maxResults || 1);
-  const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 8) : desiredCount;
+  const desiredCount = Math.max(1, parsedConfig.maxResults || 5);
+  const poolLimit = hasDebrid ? Math.max(desiredCount * 2, 10) : desiredCount;
+
+  // Tier 1: Full 4K Dolby Atmos + 1080p clean original-audio pool
   let filtered = filterAndRankStreams(mergedRawStreams, {
     type,
     hasDebrid,
     maxSizeGb: parsedConfig.maxSizeGb,
     maxResults: poolLimit,
-    allowOriginalHevcFallback: false,
+    allowHardcodedSubFallback: false,
+    allowRelaxedFallback: false,
   });
 
-  const alreadyProbedUrls = new Set();
+  // Tier 2: Allow hardcoded subs when zero clean streams exist (e.g. niche regional episodes)
+  if (filtered.streams.length === 0 && mergedRawStreams.length > 0) {
+    filtered = filterAndRankStreams(mergedRawStreams, {
+      type,
+      hasDebrid,
+      maxSizeGb: parsedConfig.maxSizeGb,
+      maxResults: poolLimit,
+      allowHardcodedSubFallback: true,
+      allowRelaxedFallback: false,
+    });
+  }
 
-  const verifySingleCandidate = async (candidate, meta, isCloudRender, probeTimeoutMs) => {
-    if (isCloudRender) {
-      const redir = await probeRedirectLocation(candidate.url, { timeoutMs: probeTimeoutMs });
-      const loc = redir?.location || '';
-      const redirectsToRealDebridCdn =
-        redir &&
-        redir.status >= 300 &&
-        redir.status < 400 &&
-        /real-debrid\.com|alldebrid\.com|premiumize\.me|torbox\.app/i.test(loc) &&
-        !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
+  // Tier 3: Zero-Empty Universal Fallback — never return empty if ANY playable RD+ stream exists
+  if (filtered.streams.length === 0 && mergedRawStreams.length > 0) {
+    filtered = filterAndRankStreams(mergedRawStreams, {
+      type,
+      hasDebrid,
+      maxSizeGb: Math.max(parsedConfig.maxSizeGb, 120),
+      maxResults: poolLimit,
+      allowHardcodedSubFallback: true,
+      allowRelaxedFallback: true,
+    });
+  }
 
-      if (!redirectsToRealDebridCdn) return null;
+  let finalStreams = filtered.streams.slice(0, desiredCount);
+  let finalMeta = filtered.selectedMeta.slice(0, desiredCount);
+  let rejectedUnverifiedDebrid = 0;
+
+  if (hasDebrid && !simulateTimeout && filtered.streams.length > 0) {
+    const isCloudRender = Boolean(process.env.RENDER);
+    const probeTimeoutMs = isCloudRender ? 4500 : Math.min(timeoutBudget, 3500);
+    const verifiedStreams = [];
+    const verifiedMeta = [];
+
+    const verifySingleCandidate = async (candidate, meta) => {
+      if (isCloudRender) {
+        const redir = await probeRedirectLocation(candidate.url, { timeoutMs: probeTimeoutMs });
+        const loc = redir?.location || '';
+        const isOkDirect = redir && (redir.status === 200 || redir.status === 206);
+        const redirectsToDebridCdn =
+          redir &&
+          redir.status >= 300 &&
+          redir.status < 400 &&
+          /real-debrid\.com|rdeb\.io|alldebrid\.com|premiumize\.me|torbox\.app|cdn\./i.test(loc) &&
+          !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
+
+        if (!redirectsToDebridCdn && !isOkDirect) return null;
+        return {
+          stream: {
+            ...candidate,
+            behaviorHints: {
+              ...(candidate.behaviorHints || {}),
+              notWebReady: true,
+            },
+          },
+          meta: { ...meta, verifiedRedirect: true },
+        };
+      }
+
+      const probe = await probeVideoUrl(candidate.url, { timeoutMs: probeTimeoutMs });
+      const isOkStatus = probe && (probe.status === 200 || probe.status === 206);
+      const isCleanUrl =
+        probe &&
+        /^https?:\/\//i.test(probe.effectiveUrl) &&
+        !FORBIDDEN_LOCAL_URL_PATTERN.test(probe.effectiveUrl) &&
+        !PLACEHOLDER_VIDEO_URL_PATTERN.test(probe.effectiveUrl);
+      const isRealFileSize = probe && probe.totalBytes >= MIN_REAL_VIDEO_BYTES;
+
+      if (!isOkStatus || !isCleanUrl || !isRealFileSize) return null;
+
+      const verifiedSizeGb = +(probe.totalBytes / 1024 ** 3).toFixed(2);
+      const verifiedSizeLabel = formatSizeLabel(verifiedSizeGb);
+      const updatedTitle = candidate.title.replace(/💾\s*[^·\n]+/, `💾 ${verifiedSizeLabel} `);
       return {
         stream: {
           ...candidate,
+          url: probe.effectiveUrl,
+          title: updatedTitle.replace(/\s+·/g, ' ·'),
           behaviorHints: {
             ...(candidate.behaviorHints || {}),
             notWebReady: true,
+            videoSize: probe.totalBytes,
           },
         },
-        meta: { ...meta, verifiedRedirect: true },
-      };
-    }
-
-    const probe = await probeVideoUrl(candidate.url, { timeoutMs: probeTimeoutMs });
-    const isOkStatus = probe && (probe.status === 200 || probe.status === 206);
-    const isCleanUrl =
-      probe &&
-      /^https?:\/\//i.test(probe.effectiveUrl) &&
-      !FORBIDDEN_LOCAL_URL_PATTERN.test(probe.effectiveUrl) &&
-      !PLACEHOLDER_VIDEO_URL_PATTERN.test(probe.effectiveUrl);
-    const isRealFileSize = probe && probe.totalBytes >= MIN_REAL_VIDEO_BYTES;
-    const withinMaxSize =
-      probe && probe.totalBytes <= (parsedConfig.maxSizeGb || 22) * 1024 ** 3 * 1.02;
-
-    if (!isOkStatus || !isCleanUrl || !isRealFileSize || !withinMaxSize) return null;
-
-    const verifiedSizeGb = +(probe.totalBytes / 1024 ** 3).toFixed(2);
-    const verifiedSizeLabel = formatSizeLabel(verifiedSizeGb);
-    const updatedTitle = candidate.title.replace(/💾\s*[^·\n]+/, `💾 ${verifiedSizeLabel} `);
-    return {
-      stream: {
-        ...candidate,
-        url: probe.effectiveUrl,
-        title: updatedTitle.replace(/\s+·/g, ' ·'),
-        behaviorHints: {
-          ...(candidate.behaviorHints || {}),
-          notWebReady: true,
-          videoSize: probe.totalBytes,
+        meta: {
+          ...meta,
+          sizeGb: verifiedSizeGb,
+          sizeLabel: verifiedSizeLabel,
+          verifiedHttpStatus: probe.status,
+          verifiedTotalBytes: probe.totalBytes,
+          verifiedContentType: probe.contentType,
         },
-      },
-      meta: {
-        ...meta,
-        sizeGb: verifiedSizeGb,
-        sizeLabel: verifiedSizeLabel,
-        verifiedHttpStatus: probe.status,
-        verifiedTotalBytes: probe.totalBytes,
-        verifiedContentType: probe.contentType,
-      },
+      };
     };
-  };
 
-  const verifyDebridPool = async (poolResult) => {
-    const isCloudRender = Boolean(process.env.RENDER);
-    const probeTimeoutMs = isCloudRender ? 5500 : Math.min(timeoutBudget, 3500);
-    const verifiedStreams = [];
-    const verifiedMeta = [];
-    let rejectedCount = 0;
+    const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, desiredCount + 2));
+    const results = await Promise.all(
+      batch.map((cand, idx) => verifySingleCandidate(cand, filtered.selectedMeta[idx] || {}))
+    );
 
-    const freshItems = [];
-    for (let i = 0; i < poolResult.streams.length; i++) {
-      const url = poolResult.streams[i].url;
-      if (alreadyProbedUrls.has(url)) continue;
-      alreadyProbedUrls.add(url);
-      freshItems.push({ candidate: poolResult.streams[i], meta: poolResult.selectedMeta[i] || {} });
-    }
-
-    // Probe in parallel batches of 4 while strictly preserving ranked quality order
-    const BATCH_SIZE = 4;
-    for (let start = 0; start < freshItems.length && verifiedStreams.length < desiredCount; start += BATCH_SIZE) {
-      const batch = freshItems.slice(start, start + BATCH_SIZE);
-      const results = await Promise.all(
-        batch.map((item) => verifySingleCandidate(item.candidate, item.meta, isCloudRender, probeTimeoutMs))
-      );
-      for (const res of results) {
-        if (res && verifiedStreams.length < desiredCount) {
-          verifiedStreams.push(res.stream);
-          verifiedMeta.push(res.meta);
-        } else if (!res) {
-          rejectedCount += 1;
-        }
-      }
-    }
-    return { verifiedStreams, verifiedMeta, rejectedCount };
-  };
-
-  let finalStreams = filtered.streams;
-  let finalMeta = filtered.selectedMeta;
-  let rejectedUnverifiedDebrid = 0;
-
-  if (hasDebrid && !simulateTimeout) {
-    let pass1 =
-      filtered.streams.length > 0
-        ? await verifyDebridPool(filtered)
-        : { verifiedStreams: [], verifiedMeta: [], rejectedCount: 0 };
-    rejectedUnverifiedDebrid += pass1.rejectedCount;
-
-    // Tier-2 Original-Audio Fallback: if Tier-1 strict H.264 found zero cached original-language streams
-    // (e.g., niche non-English series episodes where RD only caches original-audio HEVC), NEVER serve a foreign dub.
-    if (pass1.verifiedStreams.length === 0 && mergedRawStreams.length > 0) {
-      const tier2Filtered = filterAndRankStreams(mergedRawStreams, {
-        type,
-        hasDebrid,
-        maxSizeGb: parsedConfig.maxSizeGb,
-        maxResults: poolLimit,
-        allowOriginalHevcFallback: true,
-        allowHardcodedSubFallback: false,
-      });
-      if (tier2Filtered.streams.length > 0) {
-        const pass2 = await verifyDebridPool(tier2Filtered);
-        rejectedUnverifiedDebrid += pass2.rejectedCount;
-        if (pass2.verifiedStreams.length > 0) {
-          filtered = tier2Filtered;
-          pass1 = pass2;
-        }
+    const verifiedUrls = new Set();
+    for (const res of results) {
+      if (res && verifiedStreams.length < desiredCount) {
+        verifiedStreams.push(res.stream);
+        verifiedMeta.push(res.meta);
+        verifiedUrls.add(res.stream.url);
+      } else if (!res) {
+        rejectedUnverifiedDebrid += 1;
       }
     }
 
-    // Tier-3 Last-Resort Original-Audio Fallback: ONLY when zero clean-sub original-language RD streams exist
-    // (e.g. Fauda S01E10), still 100% blocking all foreign dubs, AVI, CAM, AV1, TrueHD/DTS, >22GB.
-    if (pass1.verifiedStreams.length === 0 && mergedRawStreams.length > 0) {
-      const tier3Filtered = filterAndRankStreams(mergedRawStreams, {
-        type,
-        hasDebrid,
-        maxSizeGb: parsedConfig.maxSizeGb,
-        maxResults: poolLimit,
-        allowOriginalHevcFallback: true,
-        allowHardcodedSubFallback: true,
-      });
-      if (tier3Filtered.streams.length > 0) {
-        const pass3 = await verifyDebridPool(tier3Filtered);
-        rejectedUnverifiedDebrid += pass3.rejectedCount;
-        if (pass3.verifiedStreams.length > 0) {
-          filtered = tier3Filtered;
-          pass1 = pass3;
-        }
+    // Zero-Empty Safety Net: if cloud IP probing got rate-limited or returned fewer than desiredCount,
+    // keep verified streams first and backfill remaining slots from ranked direct [RD+] candidates.
+    if (verifiedStreams.length < desiredCount) {
+      for (let i = 0; i < filtered.streams.length && verifiedStreams.length < desiredCount; i++) {
+        const cand = filtered.streams[i];
+        if (verifiedUrls.has(cand.url)) continue;
+        verifiedStreams.push(cand);
+        verifiedMeta.push(filtered.selectedMeta[i] || {});
+        verifiedUrls.add(cand.url);
       }
     }
 
-    // Cloud safety net: if every redirect probe timed out on Render's shared IP (e.g., upstream resolver slowness)
-    // but Tier-1 already returned verified cached [RD+] candidates from Torrentio/Comet, return the top candidate cleanly.
-    if (Boolean(process.env.RENDER) && pass1.verifiedStreams.length === 0 && filtered.streams.length > 0) {
-      finalStreams = filtered.streams.slice(0, desiredCount);
-      finalMeta = filtered.selectedMeta.slice(0, desiredCount);
-    } else {
-      finalStreams = pass1.verifiedStreams;
-      finalMeta = pass1.verifiedMeta;
-    }
+    finalStreams = verifiedStreams;
+    finalMeta = verifiedMeta;
   }
 
   const finalStats = {
@@ -1627,17 +1732,31 @@ async function handleStreamRequest({
   return { parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
 })();
 
-const { handleSubtitlesRequest } = (() => {
+const { handleSubtitlesRequest, handleTranslatedSubtitleRequest } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
 const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
 const GREEK_LANGS = new Set(['ell', 'gre', 'el', 'greek']);
+const ENGLISH_LANGS = new Set(['eng', 'en', 'english']);
 
 const OPENSUBTITLES_PRO_GREEK_BASE =
-  'https://opensubtitlesv3-pro.dexter21767.com/eyJsYW5ncyI6WyJncmVlayJdLCJzb3VyY2UiOiJhbGwiLCJhaVRyYW5zbGF0ZWQiOnRydWUsImF1dG9BZGp1c3RtZW50Ijp0cnVlfQ==';
+  'https://opensubtitles.stremio.homes/el/ai-translated=true%7Cfrom=all%7Cauto-adjustment=true';
+const OPENSUBTITLES_PRO_ENGLISH_BASE =
+  'https://opensubtitles.stremio.homes/en/from=all%7Cauto-adjustment=true';
+
+const TRUSTED_SUBTITLE_HOST_RE =
+  /(?:^|\.)(?:strem\.io|stremio\.homes|dexter21767\.com|opensubtitles\.org|opensubtitles\.com)$/i;
+
+const BAD_RIP_SUB_RE =
+  /(?<![a-z0-9])(cam|hdcam|ts|telesync|tc|telecine|dvdscr|screener|workprint|cd1|cd2|disc1|disc2|sample)(?![a-z0-9])/i;
+const GOOD_RELEASE_SUB_RE =
+  /(?<![a-z0-9])(bluray|blu-ray|bdrip|remux|web-?dl|webrip|1080p|2160p|nf|amzn|atvp|dsnp|hmax)(?![a-z0-9])/i;
+
+const TRANSLATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const inFlightTranslations = new Map();
 
 function cleanLabel(text) {
-  if (!text) return 'OpenSubtitles v3';
+  if (!text) return 'OpenSubtitles';
   return String(text)
     .replace(/[\[\]\(\)]/g, ' ')
     .replace(/\.(srt|vtt|ass|sub)$/i, '')
@@ -1649,7 +1768,11 @@ function tokenizeFilename(filename) {
   return String(filename || '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((t) => t.length >= 3 && !/^(mkv|mp4|srt|1080p|720p|2160p|x264|h264|x265|hevc|aac|ac3|dd5|ddp|eng)$/.test(t));
+    .filter(
+      (t) =>
+        t.length >= 3 &&
+        !/^(mkv|mp4|srt|1080p|720p|2160p|x264|h264|x265|hevc|aac|ac3|dd5|ddp|eng)$/.test(t)
+    );
 }
 
 function detectReleaseCut(text) {
@@ -1672,16 +1795,341 @@ function extractReleaseGroup(filename) {
   return grp;
 }
 
-/**
- * Handles live Stremio subtitle requests (`/subtitles/:type/:id.json` & `/:extra.json`).
- * Forwards exact videoHash / videoSize / filename to OpenSubtitles v3 & OpenSubtitles PRO
- * and scores Greek (`ell`) subtitles by release group, source cut (BluRay vs WEB-DL fps timing),
- * and filename tokens for exact Netflix-grade auto-sync.
- */
+function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
+  const rawMeta =
+    sub.subtitleFileName || sub.movieReleaseName || sub.title || sub.label || sourceName;
+  const fileMeta = cleanLabel(rawMeta);
+  const lowerMeta = `${fileMeta} ${sub.id || ''}`.toLowerCase();
+  const subUrl = String(sub.url || '').trim();
+
+  let tokenMatches = 0;
+  for (const tok of ctx.releaseTokens) {
+    if (lowerMeta.includes(tok)) tokenMatches++;
+  }
+
+  const subCut = detectReleaseCut(lowerMeta);
+  const subGroup = extractReleaseGroup(rawMeta);
+  const isGroupMatch = Boolean(
+    ctx.videoGroup && (subGroup === ctx.videoGroup || lowerMeta.includes(ctx.videoGroup))
+  );
+  const isCutMatch = Boolean(ctx.videoCut && subCut && ctx.videoCut === subCut);
+  const isCutMismatch = Boolean(ctx.videoCut && subCut && ctx.videoCut !== subCut);
+  const isHashMatch = Boolean(
+    ctx.videoHash &&
+      (sub.m === 'hash' ||
+        sub.matchedBy === 'hash' ||
+        lowerMeta.includes(ctx.videoHash.toLowerCase()))
+  );
+  const isBadRip = BAD_RIP_SUB_RE.test(lowerMeta);
+  const isGoodRelease = GOOD_RELEASE_SUB_RE.test(lowerMeta);
+  const isUtf8Srt =
+    subUrl.includes('subencoding-stremio-utf8') || /\.(srt|vtt)(?:\?|$)/i.test(subUrl);
+  const isHearingImpaired = /\b(sdh|cc|hi|hearing[\s._-]*impaired)\b/i.test(lowerMeta);
+  const isHumanTranslated = sub.ai_translated === false;
+
+  const score =
+    priorityBoost +
+    (isHashMatch ? 260 : 0) +
+    (isGroupMatch ? 220 : 0) +
+    (isCutMatch ? 160 : isCutMismatch ? -80 : 0) +
+    tokenMatches * 45 +
+    (isGoodRelease ? 75 : 0) +
+    (isHumanTranslated ? 40 : 0) +
+    (isUtf8Srt ? 30 : 0) -
+    (isHearingImpaired ? 60 : 0) -
+    (isBadRip ? 500 : 0);
+
+  const isExactSync = !isBadRip && (isHashMatch || isGroupMatch || isCutMatch || tokenMatches >= 2);
+  return { score, fileMeta, isExactSync, isBadRip };
+}
+
+function isTrustedSubtitleUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'https:') return false;
+    return TRUSTED_SUBTITLE_HOST_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = {}) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const transport = parsed.protocol === 'https:' ? https : http;
+    const req = transport.request(
+      parsed,
+      {
+        method: 'GET',
+        timeout: timeoutMs,
+        headers: {
+          'User-Agent': 'BestPlay-Stremio-Addon/11.0',
+          'Accept-Encoding': 'identity',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        if (status >= 300 && status < 400 && res.headers.location && redirectsLeft > 0) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, parsed).toString();
+          fetchTextWithRedirects(nextUrl, {
+            timeoutMs,
+            redirectsLeft: redirectsLeft - 1,
+          }).then(resolve, reject);
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          reject(new Error(`Upstream subtitle HTTP ${status}`));
+          return;
+        }
+        const chunks = [];
+        let totalLen = 0;
+        res.on('data', (chunk) => {
+          totalLen += chunk.length;
+          if (totalLen <= 2 * 1024 * 1024) {
+            chunks.push(chunk);
+          }
+        });
+        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('Upstream subtitle timeout'));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function normalizeSrtTime(rawTime) {
+  const cleaned = String(rawTime || '').trim().split(/\s+/)[0].replace('.', ',');
+  const parts = cleaned.split(':');
+  if (parts.length === 2) {
+    return `00:${parts[0].padStart(2, '0')}:${parts[1]}`;
+  }
+  if (parts.length === 3) {
+    return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}:${parts[2]}`;
+  }
+  return cleaned;
+}
+
+function parseSubtitleCues(rawContent) {
+  const text = String(rawContent || '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
+  const blocks = text.split(/\n{2,}/);
+  const cues = [];
+
+  for (const rawBlock of blocks) {
+    const lines = rawBlock
+      .split('\n')
+      .map((l) => l.trimEnd())
+      .filter((l) => l.length > 0);
+    if (lines.length === 0) continue;
+    if (/^(WEBVTT|NOTE|STYLE|REGION)\b/i.test(lines[0])) continue;
+
+    const timeIdx = lines.findIndex((l) => l.includes('-->'));
+    if (timeIdx === -1) continue;
+
+    const timingParts = lines[timeIdx].split('-->');
+    if (timingParts.length < 2) continue;
+    const start = normalizeSrtTime(timingParts[0]);
+    const end = normalizeSrtTime(timingParts[1]);
+    if (!start || !end) continue;
+
+    const cueText = lines
+      .slice(timeIdx + 1)
+      .join(' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\{\\[^}]+\}/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!cueText) continue;
+    cues.push({ timing: `${start} --> ${end}`, text: cueText });
+  }
+
+  return cues;
+}
+
+function postGoogleTranslateBatch(payloadText, sourceLang = 'en', timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const sl = /^[a-z]{2,3}$/i.test(sourceLang) ? sourceLang.toLowerCase() : 'auto';
+    const body = `q=${encodeURIComponent(payloadText)}`;
+    const req = https.request(
+      {
+        hostname: 'translate.googleapis.com',
+        port: 443,
+        path: `/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=el&dt=t`,
+        method: 'POST',
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body, 'utf8'),
+          'User-Agent': 'Mozilla/5.0 (compatible; BestPlay/11.0)',
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          if ((res.statusCode || 0) < 200 || (res.statusCode || 0) >= 300) {
+            reject(new Error(`Translate HTTP ${res.statusCode}`));
+            return;
+          }
+          try {
+            const parsed = JSON.parse(raw);
+            const joined = Array.isArray(parsed?.[0])
+              ? parsed[0].map((seg) => (Array.isArray(seg) ? String(seg[0] || '') : '')).join('')
+              : '';
+            resolve(joined);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('Translate timeout')));
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+async function translateBatchWithRetry(batchCues, sourceLang) {
+  const payload = batchCues.map((c, i) => `[${1000 + i}]\n${c.text}`).join('\n');
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const translated = await postGoogleTranslateBatch(payload, sourceLang, 10000);
+      const mapped = new Map();
+      const re = /\[\s*(\d{4})\s*\]\s*([\s\S]*?)(?=\[\s*\d{4}\s*\]|$)/g;
+      let match;
+      while ((match = re.exec(translated)) !== null) {
+        const idx = Number.parseInt(match[1], 10) - 1000;
+        if (idx >= 0 && idx < batchCues.length) {
+          const clean = match[2].replace(/\s+/g, ' ').trim();
+          if (clean) mapped.set(idx, clean);
+        }
+      }
+      if (mapped.size > 0) {
+        return batchCues.map((c, i) => ({
+          timing: c.timing,
+          text: mapped.get(i) || c.text,
+        }));
+      }
+    } catch {
+      // retry once before falling back to original text for this batch
+    }
+  }
+  return batchCues;
+}
+
+async function translateCuesToGreek(cues, sourceLang = 'en') {
+  const batches = [];
+  let current = [];
+  let currentChars = 0;
+
+  for (const cue of cues) {
+    const nextChars = cue.text.length + 12;
+    if (current.length >= 50 || (current.length > 0 && currentChars + nextChars > 3800)) {
+      batches.push(current);
+      current = [];
+      currentChars = 0;
+    }
+    current.push(cue);
+    currentChars += nextChars;
+  }
+  if (current.length > 0) batches.push(current);
+
+  const results = new Array(batches.length);
+  const concurrency = Math.min(5, batches.length);
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < batches.length) {
+      const myIdx = cursor++;
+      results[myIdx] = await translateBatchWithRetry(batches[myIdx], sourceLang);
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  return results.flat();
+}
+
+function formatCuesAsSrt(cues) {
+  return (
+    cues.map((c, i) => `${i + 1}\n${c.timing}\n${c.text}`).join('\n\n') + '\n'
+  );
+}
+
+async function handleTranslatedSubtitleRequest({
+  srcUrl,
+  sourceLang = 'en',
+  cache = null,
+}) {
+  const cleanUrl = String(srcUrl || '').trim();
+  if (!isTrustedSubtitleUrl(cleanUrl)) {
+    return { status: 400, srt: '', cacheHit: false, error: 'Untrusted subtitle source URL' };
+  }
+
+  const sl = /^[a-z]{2,3}$/i.test(sourceLang) ? sourceLang.toLowerCase() : 'auto';
+  const cacheKey = `sub_tr_el:${sl}:${cleanUrl}`;
+
+  if (cache) {
+    const cached = cache.get(cacheKey);
+    if (typeof cached === 'string' && cached.includes('-->')) {
+      return { status: 200, srt: cached, cacheHit: true };
+    }
+  }
+
+  let promise = inFlightTranslations.get(cacheKey);
+  if (!promise) {
+    promise = (async () => {
+      const rawSub = await fetchTextWithRedirects(cleanUrl, { timeoutMs: 10000 });
+      const cues = parseSubtitleCues(rawSub);
+      if (cues.length === 0) {
+        throw new Error('No subtitle cues found in upstream file');
+      }
+      const translatedCues = await translateCuesToGreek(cues, sl);
+      const srt = formatCuesAsSrt(translatedCues);
+      if (cache && srt.includes('-->')) {
+        cache.set(cacheKey, srt, TRANSLATION_CACHE_TTL_MS);
+      }
+      return srt;
+    })();
+    inFlightTranslations.set(cacheKey, promise);
+    promise.finally(() => inFlightTranslations.delete(cacheKey));
+  }
+
+  try {
+    const srt = await promise;
+    return { status: 200, srt, cacheHit: false };
+  } catch (err) {
+    return {
+      status: 502,
+      srt: '',
+      cacheHit: false,
+      error: err instanceof Error ? err.message : 'Subtitle translation failed',
+    };
+  }
+}
+
 async function handleSubtitlesRequest({
   type,
   id,
   extra = '',
+  origin = '',
   cache = null,
   cacheTtlMs = 300_000,
   httpTimeoutMs = 4500,
@@ -1698,11 +2146,15 @@ async function handleSubtitlesRequest({
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
   const videoFilename = String(parsedExtra.filename || '');
   const videoHash = String(parsedExtra.videoHash || '');
-  const releaseTokens = tokenizeFilename(videoFilename);
-  const videoCut = detectReleaseCut(videoFilename);
-  const videoGroup = extractReleaseGroup(videoFilename);
+  const ctx = {
+    releaseTokens: tokenizeFilename(videoFilename),
+    videoCut: detectReleaseCut(videoFilename),
+    videoGroup: extractReleaseGroup(videoFilename),
+    videoHash,
+  };
 
-  const cacheKey = `subtitles:${type}:${cleanId}:${videoHash || ''}:${videoFilename || 'default'}`;
+  const cleanOrigin = String(origin || '').replace(/\/+$/, '');
+  const cacheKey = `subtitles:v2:${cleanOrigin}:${type}:${cleanId}:${videoHash || ''}:${videoFilename || 'default'}`;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1714,7 +2166,7 @@ async function handleSubtitlesRequest({
     }
   }
 
-  const timeoutBudget = Math.min(Number(httpTimeoutMs) || 4500, 5000);
+  const timeoutBudget = Math.max(4500, Math.min(Number(httpTimeoutMs) || 5000, 6000));
   const encodedType = encodeURIComponent(type);
   const encodedId = encodeURIComponent(cleanId);
   const cleanExtraSegment = typeof extra === 'string' ? extra.replace(/^\/+|\/+$/g, '') : '';
@@ -1723,77 +2175,130 @@ async function handleSubtitlesRequest({
   const osV3Url = `https://opensubtitles-v3.strem.io/subtitles/${encodedType}/${encodedId}${extraPath}.json`;
   const osProUrl = `${OPENSUBTITLES_PRO_GREEK_BASE}/subtitles/${encodedType}/${encodedId}${extraPath}.json`;
 
-  const [v3Resp, proResp] = await Promise.all([
+  let [v3Resp, proResp] = await Promise.all([
     fetchJsonWithTimeout(osV3Url, { timeoutMs: timeoutBudget }),
     fetchJsonWithTimeout(osProUrl, { timeoutMs: timeoutBudget }),
   ]);
 
-  const seenUrls = new Set();
-  const candidates = [];
+  if (
+    extraPath &&
+    (!Array.isArray(v3Resp?.subtitles) || v3Resp.subtitles.length === 0) &&
+    (!Array.isArray(proResp?.subtitles) || proResp.subtitles.length === 0)
+  ) {
+    [v3Resp, proResp] = await Promise.all([
+      fetchJsonWithTimeout(
+        `https://opensubtitles-v3.strem.io/subtitles/${encodedType}/${encodedId}.json`,
+        { timeoutMs: timeoutBudget }
+      ),
+      fetchJsonWithTimeout(
+        `${OPENSUBTITLES_PRO_GREEK_BASE}/subtitles/${encodedType}/${encodedId}.json`,
+        { timeoutMs: timeoutBudget }
+      ),
+    ]);
+  }
 
-  const collect = (rawList, sourceName, priorityBoost) => {
+  const seenUrls = new Set();
+  const greekCandidates = [];
+  const fallbackSourceCandidates = [];
+
+  const collect = (rawList, sourceName, priorityBoost, collectFallbacks = false) => {
     if (!Array.isArray(rawList)) return;
     for (const sub of rawList) {
       if (!sub || typeof sub !== 'object' || !sub.url) continue;
       const lang = String(sub.lang || '').toLowerCase().trim();
-      if (!GREEK_LANGS.has(lang)) continue;
-
       const subUrl = String(sub.url).trim();
       if (!subUrl.startsWith('http://') && !subUrl.startsWith('https://')) continue;
-      if (seenUrls.has(subUrl)) continue;
-      seenUrls.add(subUrl);
 
-      const rawMeta = sub.subtitleFileName || sub.movieReleaseName || sub.label || sourceName;
-      const fileMeta = cleanLabel(rawMeta);
-      const lowerMeta = `${fileMeta} ${sub.id || ''}`.toLowerCase();
+      if (GREEK_LANGS.has(lang)) {
+        if (seenUrls.has(subUrl)) continue;
+        seenUrls.add(subUrl);
 
-      let tokenMatches = 0;
-      for (const tok of releaseTokens) {
-        if (lowerMeta.includes(tok)) tokenMatches++;
-      }
+        const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
+          sub,
+          sourceName,
+          priorityBoost,
+          ctx
+        );
+        const syncPrefix = isExactSync
+          ? '🇬🇷 Ελληνικά (Exact Sync · BestPlay)'
+          : '🇬🇷 Ελληνικά (BestPlay)';
 
-      const subCut = detectReleaseCut(lowerMeta);
-      const subGroup = extractReleaseGroup(rawMeta);
-      const isGroupMatch = Boolean(videoGroup && (subGroup === videoGroup || lowerMeta.includes(videoGroup)));
-      const isCutMatch = Boolean(videoCut && subCut && videoCut === subCut);
-      const isCutMismatch = Boolean(videoCut && subCut && videoCut !== subCut);
-      const isHashMatch = Boolean(
-        videoHash && (sub.m === 'hash' || sub.matchedBy === 'hash' || lowerMeta.includes(videoHash.toLowerCase()))
-      );
-      const isUtf8Srt = subUrl.includes('subencoding-stremio-utf8') || /\.srt(?:\?|$)/i.test(subUrl);
-      const isHearingImpaired = /\b(sdh|cc|hi|hearing[\s._-]*impaired)\b/i.test(lowerMeta);
-
-      const score =
-        priorityBoost +
-        (isHashMatch ? 260 : 0) +
-        (isGroupMatch ? 220 : 0) +
-        (isCutMatch ? 160 : isCutMismatch ? -80 : 0) +
-        tokenMatches * 45 +
-        (isUtf8Srt ? 30 : 0) -
-        (isHearingImpaired ? 60 : 0);
-
-      const isExactSync = isHashMatch || isGroupMatch || isCutMatch || tokenMatches >= 2;
-      const syncPrefix = isExactSync
-        ? '🇬🇷 Ελληνικά (Exact Sync · BestPlay)'
-        : '🇬🇷 Ελληνικά (BestPlay)';
-
-      candidates.push({
-        score,
-        entry: {
-          id: String(sub.id || `el-${candidates.length + 1}`),
+        greekCandidates.push({
+          score,
+          entry: {
+            id: String(sub.id || `el-${greekCandidates.length + 1}`),
+            url: subUrl,
+            lang: 'ell',
+            label: `${syncPrefix} · ${fileMeta}`,
+          },
+        });
+      } else if (collectFallbacks && isTrustedSubtitleUrl(subUrl)) {
+        const isEng = ENGLISH_LANGS.has(lang);
+        const langBoost = isEng ? 650 : 0;
+        const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
+          sub,
+          sourceName,
+          langBoost,
+          ctx
+        );
+        fallbackSourceCandidates.push({
+          score,
           url: subUrl,
-          lang: 'ell',
-          label: `${syncPrefix} · ${fileMeta}`,
-        },
-      });
+          sourceLang: isEng ? 'en' : 'auto',
+          fileMeta,
+          isExactSync,
+          id: String(sub.id || `src-${fallbackSourceCandidates.length + 1}`),
+        });
+      }
     }
   };
 
-  collect(v3Resp?.subtitles, 'OpenSubtitles v3', 100);
-  collect(proResp?.subtitles, 'OpenSubtitles PRO Auto-Sync', 55);
+  collect(v3Resp?.subtitles, 'OpenSubtitles v3', 100, true);
+  collect(proResp?.subtitles, 'OpenSubtitles PRO', 95, false);
 
-  candidates.sort((a, b) => b.score - a.score);
-  const payload = { subtitles: candidates.slice(0, 5).map((c) => c.entry) };
+  if (greekCandidates.length === 0 && fallbackSourceCandidates.length === 0) {
+    const proEngResp = await fetchJsonWithTimeout(
+      `${OPENSUBTITLES_PRO_ENGLISH_BASE}/subtitles/${encodedType}/${encodedId}.json`,
+      { timeoutMs: timeoutBudget }
+    );
+    collect(proEngResp?.subtitles, 'OpenSubtitles PRO EN', 100, true);
+  }
+
+  greekCandidates.sort((a, b) => b.score - a.score);
+  fallbackSourceCandidates.sort((a, b) => b.score - a.score);
+
+  const finalSubtitles = [];
+  const maxHuman = greekCandidates.length > 0 ? 8 : 0;
+  for (const item of greekCandidates.slice(0, maxHuman)) {
+    finalSubtitles.push(item.entry);
+  }
+
+  if (cleanOrigin && fallbackSourceCandidates.length > 0) {
+    const maxTranslated = greekCandidates.length === 0 ? 3 : 2;
+    const seenFallbackUrls = new Set();
+    let added = 0;
+
+    for (const fb of fallbackSourceCandidates) {
+      if (added >= maxTranslated) break;
+      if (seenFallbackUrls.has(fb.url)) continue;
+      seenFallbackUrls.add(fb.url);
+      added++;
+
+      const translateUrl = `${cleanOrigin}/api/subtitles/translate.srt?src=${encodeURIComponent(
+        fb.url
+      )}&sl=${encodeURIComponent(fb.sourceLang)}`;
+      const syncTag = fb.isExactSync ? 'Auto-Sync Μετάφραση' : 'Αυτόματη Μετάφραση';
+
+      finalSubtitles.push({
+        id: `bestplay-tr-el-${fb.id}`,
+        url: translateUrl,
+        lang: 'ell',
+        label: `🇬🇷 Ελληνικά (${syncTag} · BestPlay) · ${fb.fileMeta}`,
+      });
+    }
+  }
+
+  const payload = { subtitles: finalSubtitles.slice(0, 10) };
 
   if (cache && payload.subtitles.length > 0) {
     cache.set(cacheKey, payload, cacheTtlMs);
@@ -1806,10 +2311,10 @@ async function handleSubtitlesRequest({
   };
 }
 
-  return { handleSubtitlesRequest };
+  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest };
 })();
 
-export { filterAndRankStreams, handleStreamRequest, handleSubtitlesRequest, handleCatalogRequest, handleMetaRequest, buildManifest, validateManifest };
+export { filterAndRankStreams, handleStreamRequest, handleSubtitlesRequest, handleTranslatedSubtitleRequest, handleCatalogRequest, handleMetaRequest, buildManifest, validateManifest };
 
 // ---------------- HTTP Server ----------------
 function setCorsHeaders(res) {
@@ -1981,12 +2486,37 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
+      if (/^(?:\/[^/]+)?\/api\/subtitles\/translate\.srt$/.test(pathname)) {
+        const srcUrl = parsedUrl.searchParams.get('src') || '';
+        const sourceLang = parsedUrl.searchParams.get('sl') || 'en';
+        const trResult = await handleTranslatedSubtitleRequest({
+          srcUrl,
+          sourceLang,
+          cache,
+        });
+        if (trResult.status !== 200 || !trResult.srt) {
+          sendJson(res, trResult.status || 502, {
+            error: { message: trResult.error || 'Subtitle translation unavailable' },
+          });
+          return;
+        }
+        const buf = Buffer.from(trResult.srt, 'utf8');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/x-subrip; charset=utf-8');
+        res.setHeader('Content-Length', buf.length);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('X-Cache', trResult.cacheHit ? 'HIT' : 'MISS');
+        res.end(buf);
+        return;
+      }
+
       const subMatch = pathname.match(/^(?:\/([^/]+))?\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (subMatch) {
         const result = await handleSubtitlesRequest({
           type: decodeURIComponent(subMatch[2] || ''),
           id: decodeURIComponent(subMatch[3] || ''),
           extra: subMatch[4] || '',
+          origin,
           cache,
           cacheTtlMs,
           httpTimeoutMs: envConfig.httpTimeoutMs,
