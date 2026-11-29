@@ -509,16 +509,79 @@ async function probeVideoUrl(url, { timeoutMs = 4500 } = {}) {
 // ---------------- Manifest ----------------
 /**
  * Generates an official Stremio Addon Protocol v3 manifest for a dynamic request origin.
+ * Supports full BestPlay Supporter-grade catalogs (4K Top, IMDb Top, European/Turkish, Safe Kids)
+ * as well as a dedicated Kids-Only profile manifest (`kidsOnly: true`).
  */
-function buildManifest(originUrl = 'http://localhost:3000') {
+const FULL_GENRES = [
+  'Action',
+  'Adventure',
+  'Animation',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Family',
+  'Fantasy',
+  'History',
+  'Horror',
+  'Mystery',
+  'Romance',
+  'Sci-Fi',
+  'Thriller',
+];
+
+const KIDS_GENRES = ['Family', 'Animation', 'Adventure', 'Comedy', 'Fantasy'];
+
+function buildManifest(originUrl = 'http://localhost:3000', { kidsOnly = false } = {}) {
   const cleanOrigin = String(originUrl || 'http://localhost:3000').replace(/\/+$/, '');
+
+  const kidsCatalogs = [
+    {
+      type: 'movie',
+      id: 'bestplay_kids_movies',
+      name: '🧸 BestPlay Kids · Παιδικές Ταινίες',
+      extra: [
+        { name: 'genre', isRequired: false, options: KIDS_GENRES },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    {
+      type: 'series',
+      id: 'bestplay_kids_series',
+      name: '🧸 BestPlay Kids · Παιδικές Σειρές',
+      extra: [
+        { name: 'genre', isRequired: false, options: KIDS_GENRES },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+  ];
+
+  if (kidsOnly) {
+    return {
+      id: 'community.bestplay.kids.el',
+      version: '11.0.0',
+      name: 'BestPlay Kids · Ασφαλές Παιδικό Προφίλ (EL)',
+      description:
+        'Ασφαλές Παιδικό Addon (Μόνο Family & Animation, χωρίς ακατάλληλο περιεχόμενο), 100% Real-Debrid [RD+] & Ελληνικοί Υπότιτλοι.',
+      logo: `${cleanOrigin}/logo-256.svg`,
+      background: `${cleanOrigin}/background-1920.svg`,
+      types: ['movie', 'series'],
+      resources: ['catalog', 'meta', 'stream', 'subtitles'],
+      idPrefixes: ['tt'],
+      catalogs: kidsCatalogs,
+      behaviorHints: {
+        configurable: false,
+        configurationRequired: false,
+      },
+    };
+  }
 
   return {
     id: 'community.bestplay.universal.el',
-    version: '10.0.0',
-    name: 'BestPlay Universal · All Streams Optimizer (EL)',
+    version: '11.0.0',
+    name: 'BestPlay Universal · 4K Atmos + Supporter Suite (EL)',
     description:
-      'Universal Aggregator & Stream Filter για ΟΛΑ τα Stremio Addons (Torrentio, Comet, Meteor, Sootio, StremThru, Torz). 4K UHD Dolby Atmos & 1080p Playable Streams, αυθεντικός ήχος & 100% Ελληνικοί Υπότιτλοι (με αυτόματη μετάφραση).',
+      '1-Stream Netflix Mode (4K UHD DV/HDR + Dolby Atmos ≤40GB, 100% Real-Debrid, Zero P2P), 100% Ελληνικοί Υπότιτλοι με Αυτόματη Μετάφραση, Ευρωπαϊκοί/Τουρκικοί/IMDb Κατάλογοι & Ασφαλή Παιδικά.',
     logo: `${cleanOrigin}/logo-256.svg`,
     background: `${cleanOrigin}/background-1920.svg`,
     types: ['movie', 'series'],
@@ -528,31 +591,68 @@ function buildManifest(originUrl = 'http://localhost:3000') {
       {
         type: 'movie',
         id: 'bestplay_movies',
-        name: 'BestPlay · 1080p AVC Instant Movies',
+        name: '🎬 BestPlay · Top 4K Ταινίες',
         extra: [
           { name: 'search', isRequired: false },
-          {
-            name: 'genre',
-            isRequired: false,
-            options: ['Sci-Fi', 'Action', 'Drama', 'History'],
-          },
+          { name: 'genre', isRequired: false, options: FULL_GENRES },
           { name: 'skip', isRequired: false },
         ],
       },
       {
         type: 'series',
         id: 'bestplay_series',
-        name: 'BestPlay · 1080p AVC Instant Series',
+        name: '📺 BestPlay · Top 4K Σειρές',
         extra: [
           { name: 'search', isRequired: false },
+          { name: 'genre', isRequired: false, options: FULL_GENRES },
+          { name: 'skip', isRequired: false },
+        ],
+      },
+      {
+        type: 'movie',
+        id: 'bestplay_imdb_movies',
+        name: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες',
+        extra: [
+          { name: 'genre', isRequired: false, options: FULL_GENRES },
+          { name: 'skip', isRequired: false },
+        ],
+      },
+      {
+        type: 'series',
+        id: 'bestplay_imdb_series',
+        name: '⭐ BestPlay · Κορυφαίες IMDb Σειρές',
+        extra: [
+          { name: 'genre', isRequired: false, options: FULL_GENRES },
+          { name: 'skip', isRequired: false },
+        ],
+      },
+      {
+        type: 'series',
+        id: 'bestplay_euro_series',
+        name: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές',
+        extra: [
           {
             name: 'genre',
             isRequired: false,
-            options: ['Drama', 'History', 'Action'],
+            options: ['French', 'Spanish', 'Italian', 'German', 'Nordic', 'Turkish', 'Israeli'],
           },
           { name: 'skip', isRequired: false },
         ],
       },
+      {
+        type: 'movie',
+        id: 'bestplay_euro_movies',
+        name: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος',
+        extra: [
+          {
+            name: 'genre',
+            isRequired: false,
+            options: ['French', 'Spanish', 'Italian', 'German', 'Nordic'],
+          },
+          { name: 'skip', isRequired: false },
+        ],
+      },
+      ...kidsCatalogs,
     ],
     behaviorHints: {
       configurable: true,
@@ -589,14 +689,73 @@ function validateManifest(manifest) {
   return { valid: errors.length === 0, errors };
 }
 
-
 // ---------------- Live Handlers ----------------
 const { parseExtraParams, handleCatalogRequest } = (() => {
 
 const VALID_CATALOGS = {
-  movie: new Set(['bestplay_movies', 'top']),
-  series: new Set(['bestplay_series', 'top']),
+  movie: new Set([
+    'bestplay_movies',
+    'bestplay_imdb_movies',
+    'bestplay_euro_movies',
+    'bestplay_kids_movies',
+    'top',
+  ]),
+  series: new Set([
+    'bestplay_series',
+    'bestplay_imdb_series',
+    'bestplay_euro_series',
+    'bestplay_kids_series',
+    'top',
+  ]),
 };
+
+const KIDS_UNSAFE_GENRES = new Set(['horror', 'thriller', 'crime', 'adult', 'erotic', 'war']);
+const KIDS_UNSAFE_TITLE_RE =
+  /(south park|family guy|rick and morty|american dad|bojack|hazbin|helluva|sausage party|deadpool|invincible|castlevania|attack on titan|chainsaw man|berserk|death note|tokyo ghoul|squid game|the boys)/i;
+
+const CURATED_EURO_SERIES = [
+  { id: 'tt2531336', name: 'Lupin', year: '2021–', rating: '7.5', region: 'French', genres: ['French', 'Crime', 'Drama', 'Mystery'] },
+  { id: 'tt41228966', name: 'Les aventurières', year: '2025–', rating: '7.2', region: 'French', genres: ['French', 'Drama', 'Adventure'] },
+  { id: 'tt4063800', name: 'Le Bureau des Légendes (The Bureau)', year: '2015–2020', rating: '8.7', region: 'French', genres: ['French', 'Thriller', 'Drama'] },
+  { id: 'tt5753856', name: 'Dark', year: '2017–2020', rating: '8.7', region: 'German', genres: ['German', 'Sci-Fi', 'Mystery', 'Thriller'] },
+  { id: 'tt4378376', name: 'Babylon Berlin', year: '2017–', rating: '8.4', region: 'German', genres: ['German', 'Crime', 'Drama', 'Thriller'] },
+  { id: 'tt9319668', name: 'Kleo', year: '2022–', rating: '7.5', region: 'German', genres: ['German', 'Action', 'Thriller'] },
+  { id: 'tt6468322', name: 'La Casa de Papel (Money Heist)', year: '2017–2021', rating: '8.2', region: 'Spanish', genres: ['Spanish', 'Action', 'Crime', 'Drama'] },
+  { id: 'tt7134908', name: 'Élite', year: '2018–2024', rating: '7.2', region: 'Spanish', genres: ['Spanish', 'Crime', 'Drama', 'Thriller'] },
+  { id: 'tt11598434', name: 'Entrevías (Wrong Side of the Tracks)', year: '2022–2024', rating: '7.2', region: 'Spanish', genres: ['Spanish', 'Crime', 'Drama'] },
+  { id: 'tt2049116', name: 'Gomorrah (Gomorra)', year: '2014–2021', rating: '8.7', region: 'Italian', genres: ['Italian', 'Crime', 'Drama', 'Thriller'] },
+  { id: 'tt7197684', name: 'Suburra: Blood on Rome', year: '2017–2020', rating: '7.9', region: 'Italian', genres: ['Italian', 'Crime', 'Drama'] },
+  { id: 'tt7278862', name: 'My Brilliant Friend (L’amica geniale)', year: '2018–2024', rating: '8.6', region: 'Italian', genres: ['Italian', 'Drama'] },
+  { id: 'tt10540276', name: 'Snabba Cash', year: '2021–2022', rating: '7.6', region: 'Nordic', genres: ['Nordic', 'Crime', 'Drama', 'Thriller'] },
+  { id: 'tt1733785', name: 'Bron/Broen (The Bridge)', year: '2011–2018', rating: '8.6', region: 'Nordic', genres: ['Nordic', 'Crime', 'Mystery', 'Thriller'] },
+  { id: 'tt1526318', name: 'Borgen', year: '2010–2022', rating: '8.5', region: 'Nordic', genres: ['Nordic', 'Drama'] },
+  { id: 'tt10839422', name: 'The Chestnut Man', year: '2021', rating: '7.7', region: 'Nordic', genres: ['Nordic', 'Crime', 'Mystery', 'Thriller'] },
+  { id: 'tt1534360', name: 'Ezel', year: '2009–2011', rating: '8.7', region: 'Turkish', genres: ['Turkish', 'Crime', 'Drama', 'Thriller'] },
+  { id: 'tt15175344', name: 'Yargı (Family Secrets)', year: '2021–2024', rating: '8.3', region: 'Turkish', genres: ['Turkish', 'Crime', 'Drama', 'Mystery'] },
+  { id: 'tt7920978', name: 'Şahsiyet (Persona)', year: '2018–2024', rating: '9.0', region: 'Turkish', genres: ['Turkish', 'Crime', 'Drama', 'Mystery'] },
+  { id: 'tt7587890', name: 'Çukur (The Pit)', year: '2017–2021', rating: '7.5', region: 'Turkish', genres: ['Turkish', 'Action', 'Crime', 'Drama'] },
+  { id: 'tt4565380', name: 'Fauda', year: '2015–', rating: '8.3', region: 'Israeli', genres: ['Israeli', 'Action', 'Drama', 'Thriller'] },
+  { id: 'tt10577736', name: 'Tehran', year: '2020–', rating: '7.6', region: 'Israeli', genres: ['Israeli', 'Action', 'Drama', 'Thriller'] },
+];
+
+const CURATED_EURO_MOVIES = [
+  { id: 'tt17009710', name: 'Anatomy of a Fall (Anatomie d’une chute)', year: '2023', rating: '7.7', region: 'French', genres: ['French', 'Crime', 'Drama', 'Thriller'] },
+  { id: 'tt1675434', name: 'The Intouchables', year: '2011', rating: '8.5', region: 'French', genres: ['French', 'Comedy', 'Drama'] },
+  { id: 'tt26446278', name: 'The Count of Monte-Cristo (Le Comte de Monte-Cristo)', year: '2024', rating: '7.7', region: 'French', genres: ['French', 'Adventure', 'Drama', 'History'] },
+  { id: 'tt0113247', name: 'La Haine', year: '1995', rating: '8.1', region: 'French', genres: ['French', 'Crime', 'Drama'] },
+  { id: 'tt4857264', name: 'The Invisible Guest (Contratiempo)', year: '2016', rating: '8.0', region: 'Spanish', genres: ['Spanish', 'Crime', 'Mystery', 'Thriller'] },
+  { id: 'tt16277242', name: 'Society of the Snow (La sociedad de la nieve)', year: '2023', rating: '7.8', region: 'Spanish', genres: ['Spanish', 'Adventure', 'Drama', 'History'] },
+  { id: 'tt1937149', name: 'The Body (El cuerpo)', year: '2012', rating: '7.6', region: 'Spanish', genres: ['Spanish', 'Mystery', 'Thriller'] },
+  { id: 'tt0118799', name: 'Life Is Beautiful (La vita è bella)', year: '1997', rating: '8.6', region: 'Italian', genres: ['Italian', 'Comedy', 'Drama'] },
+  { id: 'tt0095765', name: 'Cinema Paradiso', year: '1988', rating: '8.5', region: 'Italian', genres: ['Italian', 'Drama', 'Romance'] },
+  { id: 'tt4901306', name: 'Perfect Strangers (Perfetti sconosciuti)', year: '2016', rating: '7.7', region: 'Italian', genres: ['Italian', 'Comedy', 'Drama'] },
+  { id: 'tt1016150', name: 'All Quiet on the Western Front', year: '2022', rating: '7.8', region: 'German', genres: ['German', 'Action', 'Drama', 'History'] },
+  { id: 'tt0405094', name: 'The Lives of Others (Das Leben der Anderen)', year: '2006', rating: '8.4', region: 'German', genres: ['German', 'Drama', 'Mystery', 'Thriller'] },
+  { id: 'tt10288566', name: 'Another Round (Druk)', year: '2020', rating: '7.7', region: 'Nordic', genres: ['Nordic', 'Comedy', 'Drama'] },
+  { id: 'tt2106476', name: 'The Hunt (Jagten)', year: '2012', rating: '8.3', region: 'Nordic', genres: ['Nordic', 'Drama'] },
+  { id: 'tt10370710', name: 'The Worst Person in the World', year: '2021', rating: '7.7', region: 'Nordic', genres: ['Nordic', 'Comedy', 'Drama', 'Romance'] },
+  { id: 'tt20561198', name: 'The Promised Land (Bastarden)', year: '2023', rating: '7.7', region: 'Nordic', genres: ['Nordic', 'Drama', 'History'] },
+];
 
 function parseExtraParams(extraStr) {
   const result = {};
@@ -620,9 +779,60 @@ function parseExtraParams(extraStr) {
   return result;
 }
 
+function normalizeMetas(rawMetas, type) {
+  if (!Array.isArray(rawMetas)) return [];
+  return rawMetas
+    .filter((m) => m && typeof m === 'object' && m.id && m.name)
+    .map((m) => {
+      const imdbId = String(m.imdb_id || m.id);
+      return {
+        id: String(m.id),
+        type: String(m.type || type),
+        name: String(m.name),
+        poster: String(m.poster || `https://images.metahub.space/poster/small/${imdbId}/img`),
+        posterShape: String(m.posterShape || 'poster'),
+        background: String(
+          m.background || `https://images.metahub.space/background/medium/${imdbId}/img`
+        ),
+        description: String(m.description || `${m.name} (${m.releaseInfo || ''})`).trim(),
+        releaseInfo: String(m.releaseInfo || ''),
+        imdbRating: String(m.imdbRating || ''),
+        genres: Array.isArray(m.genres) ? m.genres.map(String) : [],
+      };
+    });
+}
+
+function isKidSafeMeta(m) {
+  if (KIDS_UNSAFE_TITLE_RE.test(String(m.name || ''))) return false;
+  const genres = Array.isArray(m.genres) ? m.genres.map((g) => String(g).toLowerCase()) : [];
+  for (const g of genres) {
+    if (KIDS_UNSAFE_GENRES.has(g)) return false;
+  }
+  return true;
+}
+
+function buildCuratedEuroCatalog(list, type, parsedExtra) {
+  const genreFilter = String(parsedExtra.genre || '').trim().toLowerCase();
+  const skip = Math.max(0, Number.parseInt(parsedExtra.skip || '0', 10) || 0);
+  const filtered = genreFilter
+    ? list.filter((item) => item.genres.some((g) => g.toLowerCase() === genreFilter))
+    : list;
+  return filtered.slice(skip, skip + 50).map((item) => ({
+    id: item.id,
+    type,
+    name: item.name,
+    poster: `https://images.metahub.space/poster/small/${item.id}/img`,
+    posterShape: 'poster',
+    background: `https://images.metahub.space/background/medium/${item.id}/img`,
+    description: `${item.name} (${item.year}) · ${item.region} · BestPlay Original Audio & 🇬🇷 EL Subs`,
+    releaseInfo: item.year,
+    imdbRating: item.rating,
+    genres: item.genres,
+  }));
+}
+
 /**
- * Handles Stremio catalog requests dynamically from Cinemeta (`/catalog/:type/:id.json` and `/:extra.json`).
- * Returns empty valid `{ metas: [] }` on invalid catalog IDs or upstream timeouts.
+ * Handles Stremio catalog requests dynamically from Cinemeta & BestPlay Supporter curated rows.
  */
 async function handleCatalogRequest({
   type,
@@ -642,7 +852,7 @@ async function handleCatalogRequest({
   }
 
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
-  const cacheKey = `catalog:${type}:${id}:${JSON.stringify(parsedExtra)}`;
+  const cacheKey = `catalog:v2:${type}:${id}:${JSON.stringify(parsedExtra)}`;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -654,41 +864,56 @@ async function handleCatalogRequest({
     }
   }
 
-  const extraSegments = [];
-  if (parsedExtra.search) extraSegments.push(`search=${encodeURIComponent(parsedExtra.search)}`);
-  if (parsedExtra.genre) extraSegments.push(`genre=${encodeURIComponent(parsedExtra.genre)}`);
-  if (parsedExtra.skip) extraSegments.push(`skip=${encodeURIComponent(parsedExtra.skip)}`);
+  // Curated European & Turkish catalogs (instant, zero latency!)
+  if (id === 'bestplay_euro_series' || id === 'bestplay_euro_movies') {
+    const list = id === 'bestplay_euro_series' ? CURATED_EURO_SERIES : CURATED_EURO_MOVIES;
+    const metas = buildCuratedEuroCatalog(list, type, parsedExtra);
+    const payload = { metas };
+    if (cache && metas.length > 0) cache.set(cacheKey, payload, cacheTtlMs);
+    return {
+      payload,
+      cacheHit: false,
+      cacheControl: getCacheControlHeader('catalog'),
+    };
+  }
 
-  const upstreamUrl =
-    extraSegments.length > 0
-      ? `https://v3-cinemeta.strem.io/catalog/${encodeURIComponent(type)}/top/${extraSegments.join('&')}.json`
-      : `https://cinemeta-catalogs.strem.io/top/catalog/${encodeURIComponent(type)}/top.json`;
+  const encodedType = encodeURIComponent(type);
+  const timeout = Math.min(Number(httpTimeoutMs) || 4500, 4500);
+  let upstreamUrl = '';
 
-  const remote = await fetchJsonWithTimeout(upstreamUrl, {
-    timeoutMs: Math.min(Number(httpTimeoutMs) || 4500, 4500),
-  });
+  if (parsedExtra.search) {
+    upstreamUrl = `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(parsedExtra.search)}.json`;
+  } else if (id === 'bestplay_kids_movies' || id === 'bestplay_kids_series') {
+    const safeGenre = parsedExtra.genre && KIDS_UNSAFE_GENRES.has(parsedExtra.genre.toLowerCase())
+      ? 'Family'
+      : parsedExtra.genre || 'Family';
+    const segs = [`genre=${encodeURIComponent(safeGenre)}`];
+    if (parsedExtra.skip) segs.push(`skip=${encodeURIComponent(parsedExtra.skip)}`);
+    upstreamUrl = `https://cinemeta-catalogs.strem.io/top/catalog/${encodedType}/top/${segs.join('&')}.json`;
+  } else if (id === 'bestplay_imdb_movies' || id === 'bestplay_imdb_series') {
+    const segs = [];
+    if (parsedExtra.genre) segs.push(`genre=${encodeURIComponent(parsedExtra.genre)}`);
+    if (parsedExtra.skip) segs.push(`skip=${encodeURIComponent(parsedExtra.skip)}`);
+    upstreamUrl =
+      segs.length > 0
+        ? `https://cinemeta-catalogs.strem.io/imdbRating/catalog/${encodedType}/imdbRating/${segs.join('&')}.json`
+        : `https://cinemeta-catalogs.strem.io/imdbRating/catalog/${encodedType}/imdbRating.json`;
+  } else {
+    const segs = [];
+    if (parsedExtra.genre) segs.push(`genre=${encodeURIComponent(parsedExtra.genre)}`);
+    if (parsedExtra.skip) segs.push(`skip=${encodeURIComponent(parsedExtra.skip)}`);
+    upstreamUrl =
+      segs.length > 0
+        ? `https://cinemeta-catalogs.strem.io/top/catalog/${encodedType}/top/${segs.join('&')}.json`
+        : `https://cinemeta-catalogs.strem.io/top/catalog/${encodedType}/top.json`;
+  }
 
-  const metas = Array.isArray(remote?.metas)
-    ? remote.metas
-        .filter((m) => m && typeof m === 'object' && m.id && m.name)
-        .map((m) => {
-          const imdbId = String(m.imdb_id || m.id);
-          return {
-            id: String(m.id),
-            type: String(m.type || type),
-            name: String(m.name),
-            poster: String(m.poster || `https://images.metahub.space/poster/small/${imdbId}/img`),
-            posterShape: String(m.posterShape || 'poster'),
-            background: String(
-              m.background || `https://images.metahub.space/background/medium/${imdbId}/img`
-            ),
-            description: String(m.description || `${m.name} (${m.releaseInfo || ''})`).trim(),
-            releaseInfo: String(m.releaseInfo || ''),
-            imdbRating: String(m.imdbRating || ''),
-            genres: Array.isArray(m.genres) ? m.genres.map(String) : [],
-          };
-        })
-    : [];
+  const remote = await fetchJsonWithTimeout(upstreamUrl, { timeoutMs: timeout });
+  let metas = normalizeMetas(remote?.metas, type);
+
+  if (id === 'bestplay_kids_movies' || id === 'bestplay_kids_series') {
+    metas = metas.filter(isKidSafeMeta);
+  }
 
   const payload = { metas };
   if (cache && metas.length > 0) {
@@ -2784,12 +3009,14 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
-      if (/^(?:\/([^/]+))?\/manifest\.json$/.test(pathname)) {
-        const manifestKey = `manifest:${origin}`;
+      const manifestMatch = pathname.match(/^(?:\/([^/]+))?\/manifest\.json$/);
+      if (manifestMatch) {
+        const isKidsMode = String(manifestMatch[1] || '').toLowerCase() === 'kids';
+        const manifestKey = `manifest:v11:${isKidsMode ? 'kids' : 'full'}:${origin}`;
         let manifest = cache.get(manifestKey);
         const cacheHit = Boolean(manifest);
         if (!manifest) {
-          manifest = buildManifest(origin);
+          manifest = buildManifest(origin, { kidsOnly: isKidsMode });
           cache.set(manifestKey, manifest, 3600_000);
         }
         sendJson(res, 200, manifest, {
