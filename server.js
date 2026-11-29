@@ -22,7 +22,7 @@ const EMBEDDED_ASSETS = {
   },
   'bestplay-config_Version10.html': {
     mime: 'text/html; charset=utf-8',
-    data: Buffer.from("<!DOCTYPE html>\n<html lang=\"el\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>BestPlay Config — Version 10 (Όλα με RD+ & 1-Stream Auto-Play)</title>\n  <style>\n    :root {\n      --bg: #0b0c10;\n      --surface: #14161f;\n      --card: #1a1d28;\n      --card-hover: #222635;\n      --border: #292d3e;\n      --accent: #e50914;\n      --accent-hover: #f40612;\n      --accent-glow: rgba(229, 9, 20, 0.3);\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --green: #10b981;\n      --green-bg: rgba(16, 185, 129, 0.14);\n      --blue: #38bdf8;\n      --amber: #f59e0b;\n      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    }\n\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n\n    body {\n      background-color: var(--bg);\n      background-image: \n        radial-gradient(circle at 90% 10%, rgba(229, 9, 20, 0.12), transparent 40%),\n        radial-gradient(circle at 10% 90%, rgba(56, 189, 248, 0.08), transparent 40%);\n      color: var(--text);\n      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n      min-height: 100vh;\n      padding: 32px 16px;\n      line-height: 1.5;\n    }\n\n    .container { max-width: 1020px; margin: 0 auto; }\n\n    header {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 24px 28px;\n      margin-bottom: 24px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 16px;\n      box-shadow: 0 10px 30px rgba(0,0,0,0.4);\n    }\n\n    .header-info h1 {\n      font-size: 1.7rem;\n      font-weight: 800;\n      color: #ffffff;\n      display: flex;\n      align-items: center;\n      gap: 10px;\n      letter-spacing: -0.02em;\n    }\n\n    .header-info p {\n      color: var(--muted);\n      font-size: 0.9rem;\n      margin-top: 4px;\n    }\n\n    .badge {\n      display: inline-flex;\n      align-items: center;\n      gap: 6px;\n      padding: 6px 14px;\n      border-radius: 9999px;\n      font-size: 0.8rem;\n      font-weight: 700;\n      letter-spacing: 0.03em;\n      text-transform: uppercase;\n      background: var(--accent-glow);\n      color: #ff4d58;\n      border: 1px solid rgba(229, 9, 20, 0.4);\n    }\n\n    .card {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 24px;\n      margin-bottom: 24px;\n      box-shadow: 0 4px 20px rgba(0,0,0,0.3);\n    }\n\n    .card-title {\n      font-size: 1.2rem;\n      font-weight: 700;\n      color: #ffffff;\n      margin-bottom: 16px;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      flex-wrap: wrap;\n      gap: 8px;\n    }\n\n    label {\n      display: block;\n      font-size: 0.85rem;\n      font-weight: 600;\n      color: var(--muted);\n      margin-bottom: 6px;\n    }\n\n    .input-group {\n      margin-bottom: 20px;\n    }\n\n    input[type=\"text\"] {\n      width: 100%;\n      padding: 14px 16px;\n      background: #090a0e;\n      border: 2px solid var(--border);\n      border-radius: 12px;\n      color: #ffffff;\n      font-family: var(--font-mono);\n      font-size: 1rem;\n      outline: none;\n      transition: border-color 0.2s, box-shadow 0.2s;\n    }\n\n    input[type=\"text\"]:focus {\n      border-color: var(--accent);\n      box-shadow: 0 0 0 3px var(--accent-glow);\n    }\n\n    .token-row {\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      margin-top: 8px;\n      font-size: 0.82rem;\n    }\n\n    .token-row a {\n      color: var(--blue);\n      text-decoration: none;\n      font-weight: 600;\n    }\n\n    .token-row a:hover {\n      text-decoration: underline;\n    }\n\n    .saved-badge {\n      color: var(--green);\n      font-size: 0.8rem;\n      font-weight: 700;\n    }\n\n    /* Provider Selector Tabs */\n    .provider-tabs {\n      display: grid;\n      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n      gap: 12px;\n      margin-bottom: 20px;\n    }\n\n    .tab-btn {\n      background: var(--card);\n      border: 2px solid var(--border);\n      border-radius: 12px;\n      padding: 14px;\n      cursor: pointer;\n      text-align: left;\n      transition: all 0.2s;\n    }\n\n    .tab-btn:hover {\n      background: var(--card-hover);\n      border-color: #3b4256;\n    }\n\n    .tab-btn.active {\n      border-color: var(--accent);\n      background: linear-gradient(180deg, rgba(229, 9, 20, 0.14) 0%, var(--card) 100%);\n      box-shadow: 0 0 20px rgba(229, 9, 20, 0.2);\n    }\n\n    .tab-btn .tab-name {\n      font-weight: 700;\n      color: #fff;\n      font-size: 0.95rem;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 4px;\n    }\n\n    .tab-btn .tab-sub {\n      font-size: 0.74rem;\n      color: var(--muted);\n      margin-top: 5px;\n      line-height: 1.35;\n    }\n\n    .pill-rd {\n      background: var(--green-bg);\n      border: 1px solid rgba(16, 185, 129, 0.4);\n      color: var(--green);\n      padding: 2px 7px;\n      border-radius: 9999px;\n      font-size: 0.68rem;\n      font-weight: 800;\n      white-space: nowrap;\n    }\n\n    /* Output Box */\n    .output-section {\n      background: #090a0f;\n      border: 1px solid #1c202d;\n      border-radius: 14px;\n      padding: 20px;\n      margin-bottom: 20px;\n    }\n\n    .output-label {\n      font-size: 0.82rem;\n      font-weight: 700;\n      color: var(--muted);\n      margin-bottom: 8px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 6px;\n    }\n\n    .url-display {\n      background: #050608;\n      border: 1px solid #232838;\n      border-radius: 8px;\n      padding: 14px;\n      font-family: var(--font-mono);\n      font-size: 0.8rem;\n      color: #93c5fd;\n      word-break: break-all;\n      margin-bottom: 16px;\n      user-select: all;\n    }\n\n    .btn-group {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 10px;\n    }\n\n    .btn {\n      display: inline-flex;\n      align-items: center;\n      justify-content: center;\n      gap: 8px;\n      padding: 12px 20px;\n      border-radius: 10px;\n      font-size: 0.9rem;\n      font-weight: 700;\n      cursor: pointer;\n      border: none;\n      text-decoration: none;\n      transition: all 0.15s;\n    }\n\n    .btn:active { transform: scale(0.98); }\n\n    .btn-install {\n      background: var(--accent);\n      color: #ffffff;\n      box-shadow: 0 4px 16px var(--accent-glow);\n    }\n    .btn-install:hover { background: var(--accent-hover); }\n\n    .btn-app {\n      background: #0284c7;\n      color: #ffffff;\n    }\n    .btn-app:hover { background: #0369a1; }\n\n    .btn-copy {\n      background: #1e2230;\n      color: #e2e8f0;\n      border: 1px solid var(--border);\n    }\n    .btn-copy:hover { background: #2b3145; color: #ffffff; }\n\n    .btn-download {\n      background: #12151d;\n      color: #f59e0b;\n      border: 1px solid rgba(245, 158, 11, 0.4);\n    }\n    .btn-download:hover { background: rgba(245, 158, 11, 0.15); }\n\n    /* All Streams RD List */\n    .stream-row {\n      background: var(--card);\n      border: 1px solid var(--border);\n      border-radius: 12px;\n      padding: 16px;\n      margin-bottom: 12px;\n      display: flex;\n      flex-direction: column;\n      gap: 10px;\n    }\n\n    .stream-row.primary {\n      border-color: rgba(229, 9, 20, 0.55);\n      background: linear-gradient(90deg, rgba(229, 9, 20, 0.08) 0%, var(--card) 100%);\n    }\n\n    .stream-row-top {\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 8px;\n    }\n\n    .stream-row-title {\n      font-weight: 700;\n      color: #fff;\n      font-size: 0.98rem;\n      display: flex;\n      align-items: center;\n      gap: 8px;\n    }\n\n    .info-grid {\n      display: grid;\n      grid-template-columns: 1fr;\n      gap: 16px;\n      margin-top: 24px;\n    }\n    @media (min-width: 768px) {\n      .info-grid { grid-template-columns: 1fr 1fr; }\n    }\n\n    .info-card {\n      background: #11141e;\n      border: 1px solid #1e2433;\n      border-radius: 12px;\n      padding: 16px 20px;\n      font-size: 0.85rem;\n    }\n    .info-card h4 { color: #fff; font-size: 0.95rem; margin-bottom: 8px; }\n    .info-card p, .info-card li { color: #94a3b8; line-height: 1.5; }\n    .info-card ul { margin-left: 18px; margin-top: 6px; }\n\n    .toast {\n      position: fixed;\n      bottom: 24px;\n      right: 24px;\n      background: #10b981;\n      color: #fff;\n      padding: 14px 22px;\n      border-radius: 10px;\n      font-weight: 700;\n      box-shadow: 0 10px 30px rgba(0,0,0,0.5);\n      transform: translateY(100px);\n      opacity: 0;\n      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);\n      z-index: 9999;\n    }\n    .toast.show { transform: translateY(0); opacity: 1; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <header>\n      <div class=\"header-info\">\n        <h1><span>🎬</span> BestPlay Config — Version 10</h1>\n        <p>Όλα τα Streams με Real-Debrid [RD+] & Ακριβώς 1 Stream (Άμεσο Auto-Play)</p>\n      </div>\n      <div><span class=\"badge\">ALL STREAMS RD+ · 1 STREAM TOTAL</span></div>\n    </header>\n\n    <!-- STEP 1: REAL-DEBRID KEY -->\n    <div class=\"card\">\n      <div class=\"card-title\">\n        <span>🔑 1. Real-Debrid API Key (Ενεργοποιεί το RD+ σε ΟΛΑ τα Streams)</span>\n        <span class=\"saved-badge\" id=\"storageStatus\">💾 Αποθηκεύεται αυτόματα (localStorage)</span>\n      </div>\n      <div class=\"input-group\">\n        <label for=\"rdKey\">Επικολλήστε το API Token σας μία φορά εδώ:</label>\n        <input \n          type=\"text\" \n          id=\"rdKey\" \n          placeholder=\"π.χ. ABCDEFGHIJKLMNOPQRSTUVWXYZ123456\" \n          autocomplete=\"off\" \n          spellcheck=\"false\" \n        />\n        <div class=\"token-row\">\n          <span style=\"color:#cbd5e1;\">Μόλις βάλετε το κλειδί, <strong>όλα τα παρακάτω Addons</strong> αποκτούν αυτόματα Real-Debrid [RD+] και όριο <strong>1 μοναδικό stream</strong>!</span>\n          <a href=\"https://real-debrid.com/apitoken\" target=\"_blank\" rel=\"noopener noreferrer\">\n            Βρείτε το κλειδί σας στο real-debrid.com ↗\n          </a>\n        </div>\n      </div>\n\n      <!-- STEP 2: SELECT PROVIDER OR VIEW ALL -->\n      <div class=\"card-title\" style=\"margin-top: 28px;\">\n        <span>⚡ 2. Επιλογή Addon (Όλα με Real-Debrid & 1 Stream)</span>\n      </div>\n\n      <div style=\"background:#141d19; border:1px solid rgba(16, 185, 129, 0.4); border-radius:12px; padding:14px 18px; margin-bottom:18px; font-size:0.86rem; color:#d1fae5;\">\n        <strong>🏆 Netflix Mode — 1 Μοναδικό [RD+] Stream · 4K Dolby Atmos · 100% Ελληνικοί Υπότιτλοι:</strong><br/>\n        Το <strong>#0 (BestPlay Master All-in-One)</strong> ενώνει <strong>6 κορυφαίους indexers</strong> (Torrentio + Comet + Meteor + StremThru Torz + Sootio), επιλέγει <strong>ΑΚΡΙΒΩΣ 1 stream</strong> (4K UHD DV/HDR Dolby Atmos ≤ 40 GB χωρίς buffering), παίζει σε <strong>αυθεντική γλώσσα</strong> (και ευρωπαϊκές/τουρκικές σειρές), ενσωματώνει <strong>100% Ελληνικούς υπότιτλους</strong> (με αυτόματη μετάφραση όπου δεν υπάρχουν) και <strong>ανανεώνεται αυτόματα</strong> στο Stremio σας χωρίς update!\n      </div>\n\n      <div class=\"provider-tabs\">\n        <button type=\"button\" class=\"tab-btn active\" onclick=\"selectProvider('bestplay')\" id=\"tab-bestplay\">\n          <div class=\"tab-name\">\n            <span>🏆 BestPlay Master</span>\n            <span class=\"pill-rd\">ALL-IN-ONE · 🇬🇷 SUBS</span>\n          </div>\n          <div class=\"tab-sub\">1 Stream 4K Atmos [RD+] + Ευρωπαϊκές/Τουρκικές + Αυτόματοι 🇬🇷 Υπότιτλοι + Auto-Update</div>\n        </button>\n\n        <button type=\"button\" class=\"tab-btn\" onclick=\"selectProvider('torrentio')\" id=\"tab-torrentio\">\n          <div class=\"tab-name\">\n            <span>👑 1. Torrentio RD</span>\n            <span class=\"pill-rd\">1 STREAM [RD+]</span>\n          </div>\n          <div class=\"tab-sub\">Backup: Ακριβώς 1 αρχείο συνολικά (4K/1080p, Instant Play)</div>\n        </button>\n\n        <button type=\"button\" class=\"tab-btn\" onclick=\"selectProvider('comet')\" id=\"tab-comet\">\n          <div class=\"tab-name\">\n            <span>🌠 2. Comet RD</span>\n            <span class=\"pill-rd\">RD+ CACHED</span>\n          </div>\n          <div class=\"tab-sub\">Max 1 stream, μόνο Cached RD+, αποκλεισμός ξένων dubs & 720p/480p</div>\n        </button>\n\n        <button type=\"button\" class=\"tab-btn\" onclick=\"selectProvider('meteor')\" id=\"tab-meteor\">\n          <div class=\"tab-name\">\n            <span>☄️ 3. Meteor RD</span>\n            <span class=\"pill-rd\">MAX=1 RD+</span>\n          </div>\n          <div class=\"tab-sub\">maxResults=1, cachedOnly=true, allowP2P=false, Real-Debrid ενεργό</div>\n        </button>\n\n        <button type=\"button\" class=\"tab-btn\" onclick=\"selectProvider('torz')\" id=\"tab-torz\">\n          <div class=\"tab-name\">\n            <span>⚡ 4. StremThru Torz</span>\n            <span class=\"pill-rd\">TORZ RD+</span>\n          </div>\n          <div class=\"tab-sub\">Crowdsourced Torznab συνδεδεμένο απευθείας με το Real-Debrid σας</div>\n        </button>\n\n        <button type=\"button\" class=\"tab-btn\" onclick=\"selectProvider('sootio')\" id=\"tab-sootio\">\n          <div class=\"tab-name\">\n            <span>🔍 5. Sootio [RD+]</span>\n            <span class=\"pill-rd\">[RD+] ACTIVE</span>\n          </div>\n          <div class=\"tab-sub\">Tiered Debrid Search με προτεραιότητα στο #1 υψηλότερης ποιότητας αρχείο</div>\n        </button>\n      </div>\n\n      <!-- ACTIVE SELECTED PROVIDER BOX -->\n      <div class=\"output-section\">\n        <div class=\"output-label\">\n          <span>Επιλεγμένο Addon: <strong id=\"activeProviderName\" style=\"color:#fff;\">🏆 BestPlay Master All-in-One [RD+] (1 Stream · 4K Atmos · 🇬🇷 Subs)</strong></span>\n          <span id=\"rdStatusDisplay\" style=\"color:var(--green); font-weight:800;\"></span>\n        </div>\n        <div class=\"url-display\" id=\"generatedUrl\">https://bestplay-stremio-addon-6wqo.onrender.com/manifest.json</div>\n\n        <div class=\"btn-group\">\n          <a href=\"#\" id=\"webInstallBtn\" target=\"_blank\" class=\"btn btn-install\">\n            🌐 1-Click Εγκατάσταση στο Stremio Web\n          </a>\n          <a href=\"#\" id=\"appInstallBtn\" class=\"btn btn-app\">\n            💻 Άνοιγμα σε Stremio App\n          </a>\n          <button type=\"button\" class=\"btn btn-copy\" onclick=\"copyCurrentUrl()\">\n            📋 Αντιγραφή URL\n          </button>\n          <button type=\"button\" class=\"btn btn-download\" onclick=\"downloadCurrentHtml()\">\n            📥 Αποθήκευση Αρχείου (Με το Key μου)\n          </button>\n        </div>\n      </div>\n\n      <!-- ALL RD+ STREAMS AT A GLANCE -->\n      <div style=\"margin-top: 28px;\">\n        <h3 style=\"font-size:1.05rem; font-weight:700; color:#fff; margin-bottom:12px;\">\n          📋 BestPlay Master (Προτεινόμενο) & Backup Streams με Real-Debrid [RD+]:\n        </h3>\n\n        <!-- 0. BestPlay Master All-in-One -->\n        <div class=\"stream-row primary\">\n          <div class=\"stream-row-top\">\n            <div class=\"stream-row-title\">\n              <span>🏆 BestPlay Master All-in-One [RD+] (Auto-Updating · 4K Atmos · 🇬🇷 Subs)</span>\n              <span class=\"pill-rd\">1 STREAM · AUTO-UPDATE</span>\n            </div>\n            <div class=\"btn-group\">\n              <a href=\"#\" id=\"row-web-bestplay\" target=\"_blank\" class=\"btn btn-install\" style=\"padding:8px 14px; font-size:0.8rem;\">🌐 Εγκατάσταση Web</a>\n              <button type=\"button\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\" onclick=\"copyById('row-url-bestplay')\">📋 Αντιγραφή</button>\n            </div>\n          </div>\n          <div class=\"url-display\" id=\"row-url-bestplay\" style=\"margin-bottom:0; padding:10px; font-size:0.75rem;\"></div>\n        </div>\n\n        <!-- 1. Torrentio RD -->\n        <div class=\"stream-row\">\n          <div class=\"stream-row-top\">\n            <div class=\"stream-row-title\">\n              <span>👑 1. Torrentio RD (BestPlay 1-Stream Formula)</span>\n              <span class=\"pill-rd\">ΑΚΡΙΒΩΣ 1 STREAM · RD+</span>\n            </div>\n            <div class=\"btn-group\">\n              <a href=\"#\" id=\"row-web-torrentio\" target=\"_blank\" class=\"btn btn-install\" style=\"padding:8px 14px; font-size:0.8rem;\">🌐 Εγκατάσταση Web</a>\n              <button type=\"button\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\" onclick=\"copyById('row-url-torrentio')\">📋 Αντιγραφή</button>\n            </div>\n          </div>\n          <div class=\"url-display\" id=\"row-url-torrentio\" style=\"margin-bottom:0; padding:10px; font-size:0.75rem;\"></div>\n        </div>\n\n        <!-- 2. Comet RD -->\n        <div class=\"stream-row\">\n          <div class=\"stream-row-top\">\n            <div class=\"stream-row-title\">\n              <span>🌠 2. Comet | ElfHosted | RD (1-Stream Cached)</span>\n              <span class=\"pill-rd\">RD+ ENABLED</span>\n            </div>\n            <div class=\"btn-group\">\n              <a href=\"#\" id=\"row-web-comet\" target=\"_blank\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\">🌐 Εγκατάσταση Web</a>\n              <button type=\"button\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\" onclick=\"copyById('row-url-comet')\">📋 Αντιγραφή</button>\n            </div>\n          </div>\n          <div class=\"url-display\" id=\"row-url-comet\" style=\"margin-bottom:0; padding:10px; font-size:0.75rem;\"></div>\n        </div>\n\n        <!-- 3. Meteor RD -->\n        <div class=\"stream-row\">\n          <div class=\"stream-row-top\">\n            <div class=\"stream-row-title\">\n              <span>☄️ 3. Meteor RD (maxResults=1 · Cached RD Only)</span>\n              <span class=\"pill-rd\">RD+ ENABLED</span>\n            </div>\n            <div class=\"btn-group\">\n              <a href=\"#\" id=\"row-web-meteor\" target=\"_blank\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\">🌐 Εγκατάσταση Web</a>\n              <button type=\"button\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\" onclick=\"copyById('row-url-meteor')\">📋 Αντιγραφή</button>\n            </div>\n          </div>\n          <div class=\"url-display\" id=\"row-url-meteor\" style=\"margin-bottom:0; padding:10px; font-size:0.75rem;\"></div>\n        </div>\n\n        <!-- 4. StremThru Torz RD -->\n        <div class=\"stream-row\">\n          <div class=\"stream-row-top\">\n            <div class=\"stream-row-title\">\n              <span>⚡ 4. StremThru Torz — RD (Cached Debrid Store)</span>\n              <span class=\"pill-rd\">RD+ ENABLED</span>\n            </div>\n            <div class=\"btn-group\">\n              <a href=\"#\" id=\"row-web-torz\" target=\"_blank\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\">🌐 Εγκατάσταση Web</a>\n              <button type=\"button\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\" onclick=\"copyById('row-url-torz')\">📋 Αντιγραφή</button>\n            </div>\n          </div>\n          <div class=\"url-display\" id=\"row-url-torz\" style=\"margin-bottom:0; padding:10px; font-size:0.75rem;\"></div>\n        </div>\n\n        <!-- 5. Sootio [RD+] -->\n        <div class=\"stream-row\">\n          <div class=\"stream-row-top\">\n            <div class=\"stream-row-title\">\n              <span>🔍 5. [RD+] Sootio (Smart Debrid Companion)</span>\n              <span class=\"pill-rd\">RD+ ENABLED</span>\n            </div>\n            <div class=\"btn-group\">\n              <a href=\"#\" id=\"row-web-sootio\" target=\"_blank\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\">🌐 Εγκατάσταση Web</a>\n              <button type=\"button\" class=\"btn btn-copy\" style=\"padding:8px 14px; font-size:0.8rem;\" onclick=\"copyById('row-url-sootio')\">📋 Αντιγραφή</button>\n            </div>\n          </div>\n          <div class=\"url-display\" id=\"row-url-sootio\" style=\"margin-bottom:0; padding:10px; font-size:0.75rem;\"></div>\n        </div>\n      </div>\n\n      <div style=\"background:#131826; border:1px solid #1e3a8a; border-radius:12px; padding:14px 18px; margin-top:18px; font-size:0.86rem; color:#bfdbfe;\">\n        <strong>💡 Σημαντική Συμβουλή για να βγαίνει ΜΟΝΟ 1 STREAM στην οθόνη σας:</strong><br/>\n        Στο Stremio, <strong>απεγκαταστήστε (Uninstall)</strong> τυχόν παλιά addons που είχατε χωρίς φίλτρα και εγκαταστήστε το <strong>#1 (Torrentio RD - 1 Stream)</strong>. Έτσι, όταν πατάτε σε μια ταινία ή επεισόδιο, θα υπάρχει <strong>μόνο 1 κορυφαίο αρχείο [RD+]</strong> και θα ξεκινάει αμέσως!\n      </div>\n    </div>\n\n    <div class=\"info-grid\">\n      <div class=\"info-card\">\n        <h4>🔊 Επίλυση Σιγής Ήχου σε 4K (EON Box)</h4>\n        <p>Αν σε 4K Remux ταινίες δεν ακούγεται ήχος:</p>\n        <ul>\n          <li><strong>Στο Player:</strong> Επιλέξτε το 2ο κανάλι ήχου <em>[EAC3 5.1]</em> ή <em>[AC3 5.1]</em> αντί για TrueHD 7.1.</li>\n          <li><strong>Στο Stremio:</strong> Settings → Player → Απενεργοποιήστε το <em>«Tunneled Playback»</em> και ενεργοποιήστε το <em>«Auto-play next episode»</em>.</li>\n        </ul>\n      </div>\n\n      <div class=\"info-card\">\n        <h4>📝 Καθαροί Ελληνικοί Υπότιτλοι</h4>\n        <p>Για άψογους υπότιτλους χωρίς παρενθέσεις:</p>\n        <ul>\n          <li>Ρυθμίστε στο Stremio: <strong>Default Language: Greek</strong>.</li>\n          <li>Εγκαταστήστε τα addons <strong>OpenSubtitles v3</strong> και <strong>SubDL</strong>.</li>\n          <li>Επιλέξτε υπότιτλο χωρίς την ένδειξη [CC] (Closed Captions).</li>\n        </ul>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"toast\" id=\"toast\">Αντιγράφηκε στο πρόχειρο!</div>\n\n  <script>\n    function safeBtoa(str) {\n      try {\n        return btoa(unescape(encodeURIComponent(str)));\n      } catch (e) {\n        return btoa(str);\n      }\n    }\n\n    function safeBtoaUrl(str) {\n      return safeBtoa(str).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n    }\n\n    let currentProvider = 'bestplay';\n\n    function showToast(msg) {\n      const t = document.getElementById('toast');\n      t.textContent = msg;\n      t.classList.add('show');\n      setTimeout(() => t.classList.remove('show'), 2500);\n    }\n\n    function buildAllProviderUrls(key) {\n      const origin = (window.location.origin && /^https?:/i.test(window.location.origin))\n        ? window.location.origin\n        : 'https://bestplay-stremio-addon-6wqo.onrender.com';\n      const tokenMatch = String(window.location.pathname || '').match(/^\\/k\\/([^/]+)/);\n      const bestplayBase = tokenMatch ? origin + '/k/' + tokenMatch[1] : origin;\n      const bestplayUrl = key\n        ? bestplayBase + '/realdebrid=' + encodeURIComponent(key) + '/manifest.json'\n        : bestplayBase + '/manifest.json';\n\n      const torrentioUrl = key\n        ? 'https://torrentio.strem.fun/sort=qualitysize|qualityfilter=threed,scr,cam,unknown|limit=1|debridoptions=nodownloadlinks,nocatalog|realdebrid=' + key + '/manifest.json'\n        : 'https://torrentio.strem.fun/sort=qualitysize|qualityfilter=threed,scr,cam,unknown|limit=1/manifest.json';\n\n      let cometUrl = 'https://comet.elfhosted.com/manifest.json';\n      if (key) {\n        const cometCfg = {\n          maxResultsPerResolution: 1,\n          maxSize: 0,\n          cachedOnly: true,\n          sortCachedUncachedTogether: false,\n          removeTrash: true,\n          resultFormat: ['all'],\n          debridServices: [{ service: 'realdebrid', apiKey: key }],\n          enableTorrent: false,\n          deduplicateStreams: true,\n          scrapeDebridAccountTorrents: false,\n          debridStreamProxyPassword: '',\n          languages: {\n            required: [],\n            allowed: [],\n            exclude: [],\n            preferred: ['el', 'en', 'tr']\n          },\n          resolutions: {\n            r1440p: false,\n            r720p: false,\n            r576p: false,\n            r480p: false,\n            r360p: false,\n            r240p: false,\n            unknown: false\n          },\n          options: {\n            remove_ranks_under: -10000000000,\n            allow_english_in_languages: true,\n            remove_unknown_languages: false\n          }\n        };\n        cometUrl = 'https://comet.elfhosted.com/' + safeBtoa(JSON.stringify(cometCfg)) + '/manifest.json';\n      }\n\n      let meteorUrl = 'https://meteorfortheweebs.midnightignite.me/manifest.json';\n      if (key) {\n        const meteorCfg = {\n          services: [{ name: 'realdebrid', apiKey: key }],\n          cachedOnly: true,\n          removeTrash: true,\n          removeSamples: true,\n          exclude3D: true,\n          maxResults: 1,\n          maxPerResolution: 1,\n          allowP2P: false\n        };\n        meteorUrl = 'https://meteorfortheweebs.midnightignite.me/' + safeBtoaUrl(JSON.stringify(meteorCfg)) + '/manifest.json';\n      }\n\n      let torzUrl = 'https://stremthru.13377001.xyz/stremio/torz/manifest.json';\n      if (key) {\n        const torzCfg = {\n          stores: [{ c: 'rd', t: key }],\n          cached: true\n        };\n        torzUrl = 'https://stremthru.13377001.xyz/stremio/torz/' + safeBtoa(JSON.stringify(torzCfg)) + '/manifest.json';\n      }\n\n      let sootioUrl = 'https://sooti.info/manifest.json';\n      if (key) {\n        const sootioCfg = {\n          DebridServices: [{ provider: 'RealDebrid', apiKey: key }],\n          DebridProvider: 'RealDebrid',\n          DebridApiKey: key,\n          ScrapersConfigured: true,\n          minSize: 0,\n          maxSize: 200,\n          ShowCatalog: false\n        };\n        sootioUrl = 'https://sooti.info/' + encodeURIComponent(JSON.stringify(sootioCfg)) + '/manifest.json';\n      }\n\n      return {\n        bestplay: bestplayUrl,\n        torrentio: torrentioUrl,\n        comet: cometUrl,\n        meteor: meteorUrl,\n        torz: torzUrl,\n        sootio: sootioUrl\n      };\n    }\n\n    function selectProvider(providerId) {\n      currentProvider = providerId;\n      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));\n      const activeBtn = document.getElementById('tab-' + providerId);\n      if (activeBtn) activeBtn.classList.add('active');\n\n      const names = {\n        bestplay: '🏆 BestPlay Master All-in-One [RD+] (1 Stream · 4K Atmos · 🇬🇷 Subs · Auto-Update)',\n        torrentio: '👑 1. BestPlay Torrentio RD (Backup 1-Stream)',\n        comet: '🌠 2. Comet | ElfHosted | RD (1-Stream Cached)',\n        meteor: '☄️ 3. Meteor RD (maxResults=1 · Cached RD+)',\n        torz: '⚡ 4. StremThru Torz — RD (Real-Debrid Store)',\n        sootio: '🔍 5. [RD+] Sootio (Smart Tiered Debrid)'\n      };\n      document.getElementById('activeProviderName').textContent = names[providerId] || providerId;\n      updateUrls();\n    }\n\n    function updateUrls() {\n      const keyInput = document.getElementById('rdKey');\n      const key = keyInput.value.trim();\n\n      if (key) {\n        localStorage.setItem('bestplay_rd_key', key);\n        document.getElementById('storageStatus').textContent = '💾 Το Real-Debrid Key αποθηκεύτηκε (Ενεργό σε όλα)!';\n      } else {\n        document.getElementById('storageStatus').textContent = '🟢 Το BestPlay Master έχει ήδη ενσωματωμένο RD+ (ή βάλτε το δικό σας Key)';\n      }\n\n      const urls = buildAllProviderUrls(key);\n      const activeUrl = urls[currentProvider];\n\n      const statusEl = document.getElementById('rdStatusDisplay');\n      if (statusEl) {\n        statusEl.textContent = (key || currentProvider === 'bestplay')\n          ? '🟢 REAL-DEBRID [RD+] ΕΝΕΡΓΟ · 1 MONO STREAM · 🇬🇷 SUBS'\n          : '⚠️ Συμπληρώστε το Real-Debrid Key παραπάνω';\n        statusEl.style.color = (key || currentProvider === 'bestplay') ? 'var(--green)' : 'var(--amber)';\n      }\n\n      document.getElementById('generatedUrl').textContent = activeUrl;\n      document.getElementById('webInstallBtn').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(activeUrl);\n      document.getElementById('appInstallBtn').href = activeUrl.replace(/^https?:\\/\\//i, 'stremio://');\n\n      ['bestplay', 'torrentio', 'comet', 'meteor', 'torz', 'sootio'].forEach(id => {\n        const u = urls[id];\n        const urlEl = document.getElementById('row-url-' + id);\n        const webEl = document.getElementById('row-web-' + id);\n        if (urlEl) urlEl.textContent = u;\n        if (webEl) webEl.href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(u);\n      });\n    }\n\n    function copyCurrentUrl() {\n      const text = document.getElementById('generatedUrl').textContent;\n      navigator.clipboard.writeText(text).then(() => {\n        showToast('✅ Το URL αντιγράφηκε επιτυχώς!');\n      });\n    }\n\n    function copyById(elId) {\n      const text = document.getElementById(elId).textContent;\n      navigator.clipboard.writeText(text).then(() => {\n        showToast('✅ Το RD+ URL αντιγράφηκε!');\n      });\n    }\n\n    function downloadCurrentHtml() {\n      const key = document.getElementById('rdKey').value.trim();\n      let html = '<!DOCTYPE html>\\n' + document.documentElement.outerHTML;\n      html = html.replace(/id=\"rdKey\"([^>]*)value=\"[^\"]*\"/, 'id=\"rdKey\"$1value=\"' + key + '\"');\n      if (!html.includes('value=\"' + key + '\"')) {\n        html = html.replace('id=\"rdKey\"', 'id=\"rdKey\" value=\"' + key + '\"');\n      }\n\n      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });\n      const a = document.createElement('a');\n      a.href = URL.createObjectURL(blob);\n      a.download = 'bestplay-config_Version10.html';\n      document.body.appendChild(a);\n      a.click();\n      document.body.removeChild(a);\n      showToast('📥 Το bestplay-config_Version10.html κατέβηκε με το κλειδί σας!');\n    }\n\n    window.addEventListener('DOMContentLoaded', () => {\n      const savedKey = localStorage.getItem('bestplay_rd_key');\n      if (savedKey) {\n        document.getElementById('rdKey').value = savedKey;\n      }\n      document.getElementById('rdKey').addEventListener('input', updateUrls);\n      updateUrls();\n    });\n  </script>\n</body>\n</html>\n", 'utf8'),
+    data: Buffer.from("<!DOCTYPE html>\n<html lang=\"el\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>BestPlay Supporter Hub v12 — 6 Προφίλ · Kids Safe · RD Downloads · 4K Atmos</title>\n  <style>\n    :root {\n      --bg: #090a0f;\n      --surface: #12141e;\n      --card: #191c29;\n      --card-hover: #212638;\n      --border: #282d42;\n      --accent: #e50914;\n      --accent-hover: #f40612;\n      --accent-glow: rgba(229, 9, 20, 0.28);\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --green: #10b981;\n      --green-bg: rgba(16, 185, 129, 0.14);\n      --blue: #38bdf8;\n      --amber: #f59e0b;\n      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    }\n    [data-theme=\"oled\"] {\n      --bg: #000000; --surface: #0a0a0c; --card: #111116; --card-hover: #191922; --border: #22222d;\n      --accent: #ef4444; --accent-glow: rgba(239, 68, 68, 0.28);\n    }\n    [data-theme=\"midnight\"] {\n      --bg: #060b19; --surface: #0d162c; --card: #13203d; --card-hover: #1b2c52; --border: #243866;\n      --accent: #38bdf8; --accent-hover: #0ea5e9; --accent-glow: rgba(56, 189, 248, 0.28);\n    }\n    [data-theme=\"nordic\"] {\n      --bg: #0f1419; --surface: #161d24; --card: #1e2730; --card-hover: #27323e; --border: #313f4d;\n      --accent: #10b981; --accent-hover: #059669; --accent-glow: rgba(16, 185, 129, 0.25);\n    }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body {\n      background: var(--bg);\n      background-image: radial-gradient(circle at 90% 8%, var(--accent-glow), transparent 38%);\n      color: var(--text);\n      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n      min-height: 100vh;\n      padding: 24px 14px 48px;\n      line-height: 1.5;\n    }\n    .container { max-width: 1080px; margin: 0 auto; }\n    header {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 20px 24px;\n      margin-bottom: 18px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 14px;\n    }\n    header h1 { font-size: 1.5rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }\n    header p { color: var(--muted); font-size: 0.86rem; margin-top: 3px; }\n    .security-bar {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .sec-pill {\n      background: var(--green-bg); border: 1px solid rgba(16,185,129,0.4); color: var(--green);\n      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;\n      display: inline-flex; align-items: center; gap: 6px;\n    }\n    .sec-pill.blue { background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); color: var(--blue); }\n    .nav-tabs {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .nav-tab {\n      background: var(--surface); border: 1px solid var(--border); color: var(--muted);\n      padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 700; cursor: pointer;\n    }\n    .nav-tab.active {\n      background: var(--accent); border-color: var(--accent); color: #fff;\n      box-shadow: 0 4px 16px var(--accent-glow);\n    }\n    .panel { display: none; }\n    .panel.active { display: block; }\n    .card {\n      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;\n      padding: 20px; margin-bottom: 18px;\n    }\n    .card-title {\n      font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;\n      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;\n    }\n    .profiles-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 18px;\n    }\n    .prof-btn {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px;\n      padding: 12px; text-align: left; cursor: pointer; color: var(--text); transition: 0.15s;\n    }\n    .prof-btn:hover { background: var(--card-hover); }\n    .prof-btn.active { border-color: var(--accent); box-shadow: 0 0 18px var(--accent-glow); }\n    .prof-btn .p-top { font-weight: 800; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; }\n    .prof-btn .p-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }\n    .form-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;\n    }\n    label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }\n    input[type=\"text\"], select {\n      width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);\n      border-radius: 10px; color: var(--text); font-size: 0.9rem; outline: none;\n    }\n    input[type=\"text\"]:focus, select:focus { border-color: var(--accent); }\n    .toggle-box {\n      display: flex; align-items: center; gap: 10px; background: var(--card);\n      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; cursor: pointer;\n    }\n    .toggle-box input { width: 18px; height: 18px; accent-color: var(--accent); }\n    .cat-list { display: flex; flex-direction: column; gap: 8px; }\n    .cat-item {\n      display: flex; align-items: center; justify-content: space-between; gap: 10px;\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;\n    }\n    .cat-left { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }\n    .cat-left input { width: 17px; height: 17px; accent-color: var(--accent); }\n    .cat-actions { display: flex; gap: 6px; }\n    .mini-btn {\n      background: var(--surface); border: 1px solid var(--border); color: var(--text);\n      padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer;\n    }\n    .mini-btn:hover { background: var(--card-hover); }\n    .url-box {\n      background: #050608; border: 1px solid var(--border); border-radius: 10px;\n      padding: 12px; font-family: var(--font-mono); font-size: 0.78rem; color: #93c5fd;\n      word-break: break-all; margin: 10px 0 14px; user-select: all;\n    }\n    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }\n    .btn {\n      display: inline-flex; align-items: center; gap: 7px; padding: 11px 18px; border-radius: 10px;\n      font-size: 0.88rem; font-weight: 700; cursor: pointer; border: none; text-decoration: none;\n    }\n    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 4px 16px var(--accent-glow); }\n    .btn-app { background: #0284c7; color: #fff; }\n    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }\n    .btn-danger { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); padding: 6px 12px; font-size: 0.78rem; }\n    .dl-item {\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;\n      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;\n    }\n    .dl-name { font-weight: 700; font-size: 0.88rem; word-break: break-word; }\n    .dl-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }\n    .prog-bar { width: 140px; height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 4px; }\n    .prog-fill { height: 100%; background: var(--green); }\n    .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }\n    .theme-card {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px; padding: 14px;\n      cursor: pointer; text-align: left; color: var(--text);\n    }\n    .theme-card.active { border-color: var(--accent); }\n    .toast {\n      position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #fff;\n      padding: 12px 20px; border-radius: 10px; font-weight: 700; opacity: 0;\n      transform: translateY(30px); transition: 0.25s; pointer-events: none; z-index: 99;\n    }\n    .toast.show { opacity: 1; transform: translateY(0); }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <header>\n      <div>\n        <h1><span>🏆</span> BestPlay Supporter Hub v12</h1>\n        <p>6 Προφίλ · Kids Safe · Οργάνωση Καταλόγων · Real-Debrid Λήψεις · 4K Atmos · 100% Ελληνικοί Υπότιτλοι</p>\n      </div>\n      <div class=\"sec-pill\" id=\"rdLiveBadge\">⏳ Έλεγχος Real-Debrid...</div>\n    </header>\n\n    <div class=\"security-bar\">\n      <span class=\"sec-pill\">🔒 Ιδιωτικό Token Κλειδωμένο (403 σε αγνώστους)</span>\n      <span class=\"sec-pill\">🛡️ 100% Pure Real-Debrid HTTPS</span>\n      <span class=\"sec-pill\">🚫 0% P2P BitTorrent (Fail-Closed)</span>\n      <span class=\"sec-pill blue\">🇬🇷 Αυτόματοι Ελληνικοί Υπότιτλοι Παντού</span>\n    </div>\n\n    <div class=\"nav-tabs\">\n      <button class=\"nav-tab active\" onclick=\"showTab('profiles')\">👥 6 Προφίλ & Φίλτρα</button>\n      <button class=\"nav-tab\" onclick=\"showTab('catalogs')\">🗂️ Οργάνωση & Cinemeta</button>\n      <button class=\"nav-tab\" onclick=\"showTab('downloads')\">⬇️ Διαχείριση Λήψεων (RD)</button>\n      <button class=\"nav-tab\" onclick=\"showTab('appearance')\">🎨 Προσαρμογή Εμφάνισης</button>\n    </div>\n\n    <!-- TAB 1: 6 PROFILES + KIDS SAFE + STREAM FILTERING -->\n    <div id=\"tab-profiles\" class=\"panel active\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>👥 Επιλογή Προφίλ (Έως 6 ανεξάρτητα προφίλ)</span>\n          <button class=\"mini-btn\" onclick=\"resetProfiles()\">↺ Επαναφορά προεπιλογών</button>\n        </div>\n        <div class=\"profiles-grid\" id=\"profilesGrid\"></div>\n\n        <div class=\"form-grid\">\n          <div>\n            <label>Όνομα Προφίλ</label>\n            <input type=\"text\" id=\"profName\" oninput=\"saveActiveProfile()\" />\n          </div>\n          <div>\n            <label>🎛️ Φιλτράρισμα Ροών (Ποιότητα & Όριο GB)</label>\n            <select id=\"profQuality\" onchange=\"saveActiveProfile()\">\n              <option value=\"4k-40\">4K UHD + Dolby Vision/Atmos (≤ 40 GB · TV/Home Cinema)</option>\n              <option value=\"4k-25\">4K UHD Compact (≤ 25 GB · Γρήγορο Wi-Fi)</option>\n              <option value=\"1080p-8\">1080p Light (≤ 8 GB · Κινητό / Ταξίδι)</option>\n            </select>\n          </div>\n          <div>\n            <label>Αριθμός Streams ανά τίτλο</label>\n            <select id=\"profLimit\" onchange=\"saveActiveProfile()\">\n              <option value=\"1\">1 Μοναδικό Stream (Netflix Auto-Play)</option>\n              <option value=\"3\">3 Κορυφαία Streams [RD+]</option>\n            </select>\n          </div>\n          <div>\n            <label>🌍 Ρύθμιση Cinemeta / Περιοχή Προτεραιότητας</label>\n            <select id=\"profRegion\" onchange=\"applyRegionPreset()\">\n              <option value=\"all\">Όλες (4K Top + IMDb + Ευρωπαϊκές + Παιδικά)</option>\n              <option value=\"eu\">Ευρώπη & Τουρκία Πρώτα (Γαλλικά, Ισπανικά, Ιταλικά, Τουρκικά)</option>\n              <option value=\"us\">Διεθνείς / Hollywood 4K Atmos Πρώτα</option>\n              <option value=\"kids\">Μόνο Ασφαλή Παιδικά (Family & Animation)</option>\n            </select>\n          </div>\n        </div>\n\n        <label class=\"toggle-box\" style=\"margin-bottom:16px;\">\n          <input type=\"checkbox\" id=\"profKids\" onchange=\"saveActiveProfile()\" />\n          <span><strong>🧸 Ασφαλές Παιδικό Προφίλ (Kids Safe Mode):</strong> Εμφανίζει ΜΟΝΟ παιδικούς καταλόγους (Family/Animation) και μπλοκάρει Horror / Thriller / Crime / 18+ ακόμα και σε αναζήτηση!</span>\n        </label>\n\n        <div style=\"font-size:0.84rem; color:var(--muted); font-weight:700;\">\n          🔗 Ιδιωτικό Stremio URL για το προφίλ <strong id=\"activeProfTitle\" style=\"color:#fff;\"></strong> (Χωρίς RD Key μέσα στο URL!):\n        </div>\n        <div class=\"url-box\" id=\"profileManifestUrl\"></div>\n        <div class=\"btn-row\">\n          <a href=\"#\" id=\"btnInstallWeb\" target=\"_blank\" class=\"btn btn-primary\">🌐 1-Click Εγκατάσταση στο Stremio Web</a>\n          <a href=\"#\" id=\"btnInstallApp\" class=\"btn btn-app\">💻 Άνοιγμα σε Stremio App</a>\n          <button class=\"btn btn-ghost\" onclick=\"copyManifestUrl()\">📋 Αντιγραφή URL</button>\n        </div>\n      </div>\n    </div>\n\n    <!-- TAB 2: CATALOG ORGANIZER -->\n    <div id=\"tab-catalogs\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>🗂️ Οργάνωση Περιεχομένου (Σειρά & Εμφάνιση Καταλόγων για το ενεργό προφίλ)</span>\n          <span style=\"font-size:0.78rem; color:var(--muted);\">Ενεργοποίησε/απενεργοποίησε ή άλλαξε σειρά με ↑ ↓</span>\n        </div>\n        <div class=\"cat-list\" id=\"catalogList\"></div>\n      </div>\n    </div>\n\n    <!-- TAB 3: REAL-DEBRID DOWNLOAD MANAGER -->\n    <div id=\"tab-downloads\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>⬇️ Διαχείριση Λήψεων Real-Debrid Cloud (Offline HTTPS Downloads)</span>\n          <button class=\"mini-btn\" onclick=\"loadRdDownloads()\">🔄 Ανανέωση</button>\n        </div>\n        <p style=\"font-size:0.83rem; color:var(--muted); margin-bottom:14px;\">\n          Ό,τι παίζεις ή στέλνεις στο Real-Debrid εμφανίζεται εδώ για άμεσο, κρυπτογραφημένο HTTPS κατέβασμα (offline προβολή) χωρίς P2P!\n        </p>\n        <h4 style=\"font-size:0.9rem; margin-bottom:8px; color:var(--blue);\">📥 Έτοιμες Λήψεις (Direct HTTPS)</h4>\n        <div id=\"rdDownloadsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n        <h4 style=\"font-size:0.9rem; margin:18px 0 8px; color:var(--amber);\">☁️ Cloud Torrents / Πρόοδος Real-Debrid</h4>\n        <div id=\"rdTorrentsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n      </div>\n    </div>\n\n    <!-- TAB 4: APPEARANCE -->\n    <div id=\"tab-appearance\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\"><span>🎨 Προσαρμογή Εμφάνισης (Θέμα)</span></div>\n        <div class=\"theme-grid\">\n          <button class=\"theme-card\" id=\"th-default\" onclick=\"setTheme('default')\">\n            <strong>🔴 Netflix Crimson</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Κλασικό σκούρο cinema με κόκκινες λεπτομέρειες</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-oled\" onclick=\"setTheme('oled')\">\n            <strong>⚫ OLED Pure Black</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Απόλυτο μαύρο για OLED οθόνες & TV</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-midnight\" onclick=\"setTheme('midnight')\">\n            <strong>🔵 Midnight Ocean</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Βαθύ μπλε με cyan φωτισμό</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-nordic\" onclick=\"setTheme('nordic')\">\n            <strong>🟢 Nordic Minimal</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Ήρεμο σκανδιναβικό σκούρο με emerald accent</div>\n          </button>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"toast\" id=\"toast\"></div>\n\n  <script>\n    const ALL_CATALOGS = [\n      { id: 'bestplay_movies', label: '🎬 BestPlay · Top 4K Ταινίες' },\n      { id: 'bestplay_series', label: '📺 BestPlay · Top 4K Σειρές' },\n      { id: 'bestplay_imdb_movies', label: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες' },\n      { id: 'bestplay_imdb_series', label: '⭐ BestPlay · Κορυφαίες IMDb Σειρές' },\n      { id: 'bestplay_euro_series', label: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές' },\n      { id: 'bestplay_euro_movies', label: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος' },\n      { id: 'bestplay_kids_movies', label: '🧸 BestPlay Kids · Παιδικές Ταινίες' },\n      { id: 'bestplay_kids_series', label: '🧸 BestPlay Kids · Παιδικές Σειρές' },\n    ];\n\n    const DEFAULT_PROFILES = [\n      { id: 'p1', name: 'Κύριο (4K Atmos)', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'all', catalogs: ALL_CATALOGS.map(c => c.id), isDefault: true },\n      { id: 'p2', name: 'Ευρωπαϊκά & Τουρκικά', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'eu', catalogs: ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'] },\n      { id: 'p3', name: 'Σαλόνι TV (Zero-Buf)', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_imdb_movies','bestplay_euro_series'] },\n      { id: 'p4', name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: true, region: 'kids', catalogs: ['bestplay_kids_movies','bestplay_kids_series'] },\n      { id: 'p5', name: 'Κινητό / Ταξίδι', maxRes: '1080p', maxSizeGb: 8, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_euro_series'] },\n      { id: 'p6', name: 'Επισκέπτης', maxRes: '1080p', maxSizeGb: 15, limit: 1, kidsOnly: false, region: 'us', catalogs: ['bestplay_movies','bestplay_imdb_movies','bestplay_series'] },\n    ];\n\n    function getAuthBase() {\n      const origin = (window.location.origin && /^https?:/i.test(window.location.origin))\n        ? window.location.origin\n        : 'https://bestplay-stremio-addon-6wqo.onrender.com';\n      const m = String(window.location.pathname || '').match(/^\\/k\\/([^/]+)/);\n      return m ? origin + '/k/' + m[1] : origin;\n    }\n\n    let profiles = (() => {\n      try {\n        const saved = JSON.parse(localStorage.getItem('bestplay_v12_profiles') || 'null');\n        if (Array.isArray(saved) && saved.length === 6) return saved;\n      } catch {}\n      return JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n    })();\n    let activeIdx = 0;\n\n    function toast(msg) {\n      const el = document.getElementById('toast');\n      el.textContent = msg;\n      el.classList.add('show');\n      setTimeout(() => el.classList.remove('show'), 2400);\n    }\n\n    function encodeProfileSegment(p) {\n      if (p.id === 'p1' && !p.kidsOnly && p.maxRes === '4k' && p.maxSizeGb === 40 && p.limit === 1 && p.catalogs.join(',') === ALL_CATALOGS.map(c => c.id).join(',')) {\n        return '';\n      }\n      const payload = { id: p.id, n: p.name, k: p.kidsOnly ? 1 : 0, r: p.maxRes, s: p.maxSizeGb, l: p.limit, g: p.region, c: p.catalogs };\n      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))\n        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n      return 'p_' + b64;\n    }\n\n    function getProfileManifestUrl(p) {\n      const base = getAuthBase();\n      const seg = encodeProfileSegment(p);\n      return seg ? `${base}/${seg}/manifest.json` : `${base}/manifest.json`;\n    }\n\n    function showTab(name) {\n      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));\n      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));\n      document.getElementById('tab-' + name).classList.add('active');\n      const idx = { profiles: 0, catalogs: 1, downloads: 2, appearance: 3 }[name] || 0;\n      document.querySelectorAll('.nav-tab')[idx].classList.add('active');\n      if (name === 'downloads') loadRdDownloads();\n    }\n\n    function renderProfiles() {\n      const grid = document.getElementById('profilesGrid');\n      grid.innerHTML = '';\n      profiles.forEach((p, idx) => {\n        const btn = document.createElement('button');\n        btn.className = 'prof-btn' + (idx === activeIdx ? ' active' : '');\n        btn.onclick = () => { activeIdx = idx; renderAll(); };\n        btn.innerHTML = `<div class=\"p-top\"><span>${idx + 1}. ${p.name}</span><span>${p.kidsOnly ? '🧸' : p.maxRes === '4k' ? '4K' : 'HD'}</span></div>\n          <div class=\"p-sub\">${p.kidsOnly ? 'Kids Safe Only' : `${p.maxRes.toUpperCase()} ≤${p.maxSizeGb}GB · ${p.limit} Stream`}</div>`;\n        grid.appendChild(btn);\n      });\n    }\n\n    function renderProfileForm() {\n      const p = profiles[activeIdx];\n      document.getElementById('profName').value = p.name;\n      const qKey = p.maxRes === '1080p' ? '1080p-8' : (p.maxSizeGb <= 25 ? '4k-25' : '4k-40');\n      document.getElementById('profQuality').value = qKey;\n      document.getElementById('profLimit').value = String(p.limit || 1);\n      document.getElementById('profRegion').value = p.kidsOnly ? 'kids' : (p.region || 'all');\n      document.getElementById('profKids').checked = Boolean(p.kidsOnly);\n      document.getElementById('activeProfTitle').textContent = p.name;\n\n      const url = getProfileManifestUrl(p);\n      document.getElementById('profileManifestUrl').textContent = url;\n      document.getElementById('btnInstallWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(url);\n      document.getElementById('btnInstallApp').href = url.replace(/^https?:\\/\\//i, 'stremio://');\n    }\n\n    function renderCatalogOrganizer() {\n      const p = profiles[activeIdx];\n      const list = document.getElementById('catalogList');\n      list.innerHTML = '';\n      const activeIds = p.kidsOnly ? ['bestplay_kids_movies', 'bestplay_kids_series'] : p.catalogs;\n      const ordered = [...activeIds, ...ALL_CATALOGS.map(c => c.id).filter(id => !activeIds.includes(id))];\n      ordered.forEach((id) => {\n        const meta = ALL_CATALOGS.find(c => c.id === id);\n        if (!meta) return;\n        const enabled = activeIds.includes(id);\n        const disabledForKids = p.kidsOnly && !id.includes('kids');\n        const row = document.createElement('div');\n        row.className = 'cat-item';\n        row.style.opacity = disabledForKids ? '0.45' : '1';\n        row.innerHTML = `\n          <label class=\"cat-left\">\n            <input type=\"checkbox\" ${enabled ? 'checked' : ''} ${disabledForKids ? 'disabled' : ''} onchange=\"toggleCatalog('${id}', this.checked)\" />\n            <span>${meta.label}</span>\n          </label>\n          <div class=\"cat-actions\">\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', -1)\">↑</button>\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', 1)\">↓</button>\n          </div>`;\n        list.appendChild(row);\n      });\n    }\n\n    function persist() {\n      localStorage.setItem('bestplay_v12_profiles', JSON.stringify(profiles));\n    }\n\n    function saveActiveProfile() {\n      const p = profiles[activeIdx];\n      p.name = document.getElementById('profName').value.trim() || ('Προφίλ ' + (activeIdx + 1));\n      const q = document.getElementById('profQuality').value;\n      if (q === '1080p-8') { p.maxRes = '1080p'; p.maxSizeGb = 8; }\n      else if (q === '4k-25') { p.maxRes = '4k'; p.maxSizeGb = 25; }\n      else { p.maxRes = '4k'; p.maxSizeGb = 40; }\n      p.limit = Number(document.getElementById('profLimit').value) || 1;\n      p.kidsOnly = document.getElementById('profKids').checked;\n      if (p.kidsOnly) {\n        p.region = 'kids';\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      }\n      persist();\n      renderAll();\n    }\n\n    function applyRegionPreset() {\n      const p = profiles[activeIdx];\n      const reg = document.getElementById('profRegion').value;\n      p.region = reg;\n      if (reg === 'kids') {\n        p.kidsOnly = true;\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      } else {\n        p.kidsOnly = false;\n        if (reg === 'eu') p.catalogs = ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'];\n        else if (reg === 'us') p.catalogs = ['bestplay_movies','bestplay_imdb_movies','bestplay_series','bestplay_imdb_series'];\n        else p.catalogs = ALL_CATALOGS.map(c => c.id);\n      }\n      persist();\n      renderAll();\n    }\n\n    function toggleCatalog(id, checked) {\n      const p = profiles[activeIdx];\n      if (checked && !p.catalogs.includes(id)) p.catalogs.push(id);\n      if (!checked && p.catalogs.length > 1) p.catalogs = p.catalogs.filter(x => x !== id);\n      persist();\n      renderAll();\n    }\n\n    function moveCatalog(id, dir) {\n      const p = profiles[activeIdx];\n      const idx = p.catalogs.indexOf(id);\n      const next = idx + dir;\n      if (idx < 0 || next < 0 || next >= p.catalogs.length) return;\n      [p.catalogs[idx], p.catalogs[next]] = [p.catalogs[next], p.catalogs[idx]];\n      persist();\n      renderAll();\n    }\n\n    function resetProfiles() {\n      profiles = JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n      activeIdx = 0;\n      persist();\n      renderAll();\n      toast('✅ Επαναφορά 6 προφίλ ολοκληρώθηκε!');\n    }\n\n    function copyManifestUrl() {\n      navigator.clipboard.writeText(document.getElementById('profileManifestUrl').textContent)\n        .then(() => toast('✅ Το ιδιωτικό Stremio URL αντιγράφηκε!'));\n    }\n\n    function formatBytes(b) {\n      if (!b || b <= 0) return '—';\n      if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';\n      return Math.round(b / 1024 ** 2) + ' MB';\n    }\n\n    async function loadRdStatus() {\n      try {\n        const r = await fetch(getAuthBase() + '/api/rd/status');\n        const j = await r.json();\n        const badge = document.getElementById('rdLiveBadge');\n        if (j.ok && j.premium) {\n          badge.textContent = `🟢 Real-Debrid Premium Ενεργό (${j.premiumDays} ημέρες)`;\n        } else {\n          badge.textContent = '⚠️ Έλεγχος Real-Debrid';\n        }\n      } catch {}\n    }\n\n    async function loadRdDownloads() {\n      const dlEl = document.getElementById('rdDownloadsList');\n      const trEl = document.getElementById('rdTorrentsList');\n      dlEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση Real-Debrid Cloud...</div>';\n      trEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση ενεργών Cloud Torrents...</div>';\n      try {\n        const [dRes, tRes] = await Promise.all([\n          fetch(getAuthBase() + '/api/rd/downloads').then(r => r.json()),\n          fetch(getAuthBase() + '/api/rd/torrents').then(r => r.json()),\n        ]);\n        const dls = Array.isArray(dRes.downloads) ? dRes.downloads : [];\n        dlEl.innerHTML = dls.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Δεν υπάρχουν πρόσφατες λήψεις ακόμα.</div>'\n          : dls.map(d => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${d.filename || 'Αρχείο RD'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(d.filesize)} · 🔒 HTTPS Real-Debrid CDN</div>\n              </div>\n              <div class=\"btn-row\">\n                <a href=\"${d.download}\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"btn btn-primary\" style=\"padding:7px 14px; font-size:0.8rem;\">📥 Λήψη (HTTPS)</a>\n                <button class=\"btn btn-danger\" onclick=\"deleteRdDownload('${d.id}')\">🗑️</button>\n              </div>\n            </div>`).join('');\n\n        const trs = Array.isArray(tRes.torrents) ? tRes.torrents : [];\n        trEl.innerHTML = trs.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Κανένα ενεργό cloud torrent.</div>'\n          : trs.map(t => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${t.filename || 'Cloud Item'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(t.bytes)} · Κατάσταση: <strong>${t.status}</strong> (${t.progress}%)</div>\n                <div class=\"prog-bar\"><div class=\"prog-fill\" style=\"width:${Math.min(100, t.progress || 0)}%\"></div></div>\n              </div>\n            </div>`).join('');\n      } catch {\n        dlEl.innerHTML = '<div style=\"color:#f87171;\">Αδυναμία φόρτωσης Real-Debrid API.</div>';\n      }\n    }\n\n    async function deleteRdDownload(id) {\n      await fetch(getAuthBase() + '/api/rd/downloads/' + encodeURIComponent(id), { method: 'DELETE' });\n      toast('🗑️ Διαγράφηκε από τις λήψεις Real-Debrid');\n      loadRdDownloads();\n    }\n\n    function setTheme(name) {\n      if (name === 'default') document.documentElement.removeAttribute('data-theme');\n      else document.documentElement.setAttribute('data-theme', name);\n      localStorage.setItem('bestplay_v12_theme', name);\n      document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));\n      const active = document.getElementById('th-' + name);\n      if (active) active.classList.add('active');\n    }\n\n    function renderAll() {\n      renderProfiles();\n      renderProfileForm();\n      renderCatalogOrganizer();\n    }\n\n    window.addEventListener('DOMContentLoaded', () => {\n      setTheme(localStorage.getItem('bestplay_v12_theme') || 'default');\n      renderAll();\n      loadRdStatus();\n    });\n  </script>\n</body>\n</html>\n", 'utf8'),
   },
 };
 
@@ -509,8 +509,8 @@ async function probeVideoUrl(url, { timeoutMs = 4500 } = {}) {
 // ---------------- Manifest ----------------
 /**
  * Generates an official Stremio Addon Protocol v3 manifest for a dynamic request origin.
- * Supports full BestPlay Supporter-grade catalogs (4K Top, IMDb Top, European/Turkish, Safe Kids)
- * as well as a dedicated Kids-Only profile manifest (`kidsOnly: true`).
+ * Supports up to 6 customizable User Profiles, Safe Kids Profiles, custom Catalog Order,
+ * Cinemeta regional/genre catalogs, and 100% Pure Real-Debrid Stream Filtering.
  */
 const FULL_GENRES = [
   'Action',
@@ -532,11 +532,73 @@ const FULL_GENRES = [
 
 const KIDS_GENRES = ['Family', 'Animation', 'Adventure', 'Comedy', 'Fantasy'];
 
-function buildManifest(originUrl = 'http://localhost:3000', { kidsOnly = false } = {}) {
-  const cleanOrigin = String(originUrl || 'http://localhost:3000').replace(/\/+$/, '');
-
-  const kidsCatalogs = [
-    {
+function buildCatalogMap() {
+  return {
+    bestplay_movies: {
+      type: 'movie',
+      id: 'bestplay_movies',
+      name: '🎬 BestPlay · Top 4K Ταινίες',
+      extra: [
+        { name: 'search', isRequired: false },
+        { name: 'genre', isRequired: false, options: FULL_GENRES },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    bestplay_series: {
+      type: 'series',
+      id: 'bestplay_series',
+      name: '📺 BestPlay · Top 4K Σειρές',
+      extra: [
+        { name: 'search', isRequired: false },
+        { name: 'genre', isRequired: false, options: FULL_GENRES },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    bestplay_imdb_movies: {
+      type: 'movie',
+      id: 'bestplay_imdb_movies',
+      name: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες',
+      extra: [
+        { name: 'genre', isRequired: false, options: FULL_GENRES },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    bestplay_imdb_series: {
+      type: 'series',
+      id: 'bestplay_imdb_series',
+      name: '⭐ BestPlay · Κορυφαίες IMDb Σειρές',
+      extra: [
+        { name: 'genre', isRequired: false, options: FULL_GENRES },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    bestplay_euro_series: {
+      type: 'series',
+      id: 'bestplay_euro_series',
+      name: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές',
+      extra: [
+        {
+          name: 'genre',
+          isRequired: false,
+          options: ['French', 'Spanish', 'Italian', 'German', 'Nordic', 'Turkish', 'Israeli'],
+        },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    bestplay_euro_movies: {
+      type: 'movie',
+      id: 'bestplay_euro_movies',
+      name: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος',
+      extra: [
+        {
+          name: 'genre',
+          isRequired: false,
+          options: ['French', 'Spanish', 'Italian', 'German', 'Nordic'],
+        },
+        { name: 'skip', isRequired: false },
+      ],
+    },
+    bestplay_kids_movies: {
       type: 'movie',
       id: 'bestplay_kids_movies',
       name: '🧸 BestPlay Kids · Παιδικές Ταινίες',
@@ -545,7 +607,7 @@ function buildManifest(originUrl = 'http://localhost:3000', { kidsOnly = false }
         { name: 'skip', isRequired: false },
       ],
     },
-    {
+    bestplay_kids_series: {
       type: 'series',
       id: 'bestplay_kids_series',
       name: '🧸 BestPlay Kids · Παιδικές Σειρές',
@@ -554,106 +616,71 @@ function buildManifest(originUrl = 'http://localhost:3000', { kidsOnly = false }
         { name: 'skip', isRequired: false },
       ],
     },
-  ];
+  };
+}
 
-  if (kidsOnly) {
-    return {
-      id: 'community.bestplay.kids.el',
-      version: '11.0.0',
-      name: 'BestPlay Kids · Ασφαλές Παιδικό Προφίλ (EL)',
-      description:
-        'Ασφαλές Παιδικό Addon (Μόνο Family & Animation, χωρίς ακατάλληλο περιεχόμενο), 100% Real-Debrid [RD+] & Ελληνικοί Υπότιτλοι.',
-      logo: `${cleanOrigin}/logo-256.svg`,
-      background: `${cleanOrigin}/background-1920.svg`,
-      types: ['movie', 'series'],
-      resources: ['catalog', 'meta', 'stream', 'subtitles'],
-      idPrefixes: ['tt'],
-      catalogs: kidsCatalogs,
-      behaviorHints: {
-        configurable: false,
-        configurationRequired: false,
-      },
-    };
+const DEFAULT_CATALOG_ORDER = [
+  'bestplay_movies',
+  'bestplay_series',
+  'bestplay_imdb_movies',
+  'bestplay_imdb_series',
+  'bestplay_euro_series',
+  'bestplay_euro_movies',
+  'bestplay_kids_movies',
+  'bestplay_kids_series',
+];
+
+const KIDS_CATALOG_ORDER = ['bestplay_kids_movies', 'bestplay_kids_series'];
+
+function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
+  const cleanOrigin = String(originUrl || 'http://localhost:3000').replace(/\/+$/, '');
+  const opts = profileOpts && typeof profileOpts === 'object' ? profileOpts : {};
+  const kidsOnly = Boolean(opts.kidsOnly);
+  const catalogMap = buildCatalogMap();
+
+  let selectedIds = kidsOnly ? KIDS_CATALOG_ORDER : DEFAULT_CATALOG_ORDER;
+  if (!kidsOnly && Array.isArray(opts.catalogs) && opts.catalogs.length > 0) {
+    const valid = opts.catalogs.filter((id) => Boolean(catalogMap[id]));
+    if (valid.length > 0) selectedIds = valid;
   }
 
+  const catalogs = selectedIds.map((id) => catalogMap[id]);
+  const cleanProfileId = opts.profileId ? String(opts.profileId).replace(/[^a-z0-9_-]/gi, '').toLowerCase() : '';
+  const manifestId = kidsOnly
+    ? cleanProfileId
+      ? `community.bestplay.kids.${cleanProfileId}.el`
+      : 'community.bestplay.kids.el'
+    : cleanProfileId && cleanProfileId !== 'p1'
+      ? `community.bestplay.${cleanProfileId}.el`
+      : 'community.bestplay.universal.el';
+
+  const customName = opts.name ? String(opts.name).trim() : '';
+  const displayName = kidsOnly
+    ? customName
+      ? `BestPlay Kids · ${customName}`
+      : 'BestPlay Kids · Ασφαλές Παιδικό Προφίλ (EL)'
+    : customName
+      ? `BestPlay · ${customName}`
+      : 'BestPlay Universal · 4K Atmos + Supporter Suite (EL)';
+
+  const qualitySummary =
+    opts.maxRes === '1080p'
+      ? `1080p Light ≤${opts.maxSizeGb || 8}GB`
+      : `4K UHD DV/HDR + Dolby Atmos ≤${opts.maxSizeGb || 40}GB`;
+
   return {
-    id: 'community.bestplay.universal.el',
-    version: '11.0.0',
-    name: 'BestPlay Universal · 4K Atmos + Supporter Suite (EL)',
-    description:
-      '1-Stream Netflix Mode (4K UHD DV/HDR + Dolby Atmos ≤40GB, 100% Real-Debrid, Zero P2P), 100% Ελληνικοί Υπότιτλοι με Αυτόματη Μετάφραση, Ευρωπαϊκοί/Τουρκικοί/IMDb Κατάλογοι & Ασφαλή Παιδικά.',
+    id: manifestId,
+    version: '12.0.0',
+    name: displayName,
+    description: kidsOnly
+      ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
+      : `${qualitySummary} · 100% Pure Real-Debrid HTTPS (Zero P2P) · 100% Ελληνικοί Υπότιτλοι · ${catalogs.length} Προσαρμοσμένοι Κατάλογοι.`,
     logo: `${cleanOrigin}/logo-256.svg`,
     background: `${cleanOrigin}/background-1920.svg`,
     types: ['movie', 'series'],
     resources: ['catalog', 'meta', 'stream', 'subtitles'],
     idPrefixes: ['tt'],
-    catalogs: [
-      {
-        type: 'movie',
-        id: 'bestplay_movies',
-        name: '🎬 BestPlay · Top 4K Ταινίες',
-        extra: [
-          { name: 'search', isRequired: false },
-          { name: 'genre', isRequired: false, options: FULL_GENRES },
-          { name: 'skip', isRequired: false },
-        ],
-      },
-      {
-        type: 'series',
-        id: 'bestplay_series',
-        name: '📺 BestPlay · Top 4K Σειρές',
-        extra: [
-          { name: 'search', isRequired: false },
-          { name: 'genre', isRequired: false, options: FULL_GENRES },
-          { name: 'skip', isRequired: false },
-        ],
-      },
-      {
-        type: 'movie',
-        id: 'bestplay_imdb_movies',
-        name: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες',
-        extra: [
-          { name: 'genre', isRequired: false, options: FULL_GENRES },
-          { name: 'skip', isRequired: false },
-        ],
-      },
-      {
-        type: 'series',
-        id: 'bestplay_imdb_series',
-        name: '⭐ BestPlay · Κορυφαίες IMDb Σειρές',
-        extra: [
-          { name: 'genre', isRequired: false, options: FULL_GENRES },
-          { name: 'skip', isRequired: false },
-        ],
-      },
-      {
-        type: 'series',
-        id: 'bestplay_euro_series',
-        name: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές',
-        extra: [
-          {
-            name: 'genre',
-            isRequired: false,
-            options: ['French', 'Spanish', 'Italian', 'German', 'Nordic', 'Turkish', 'Israeli'],
-          },
-          { name: 'skip', isRequired: false },
-        ],
-      },
-      {
-        type: 'movie',
-        id: 'bestplay_euro_movies',
-        name: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος',
-        extra: [
-          {
-            name: 'genre',
-            isRequired: false,
-            options: ['French', 'Spanish', 'Italian', 'German', 'Nordic'],
-          },
-          { name: 'skip', isRequired: false },
-        ],
-      },
-      ...kidsCatalogs,
-    ],
+    catalogs,
     behaviorHints: {
       configurable: true,
       configurationRequired: false,
@@ -1012,7 +1039,7 @@ async function handleMetaRequest({
   return { handleMetaRequest };
 })();
 
-const { parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest } = (() => {
+const { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
 const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
@@ -1229,15 +1256,57 @@ function scoreBitrateQuality(sizeGb, mediaType, resolution, isMicroCompressed) {
   return score;
 }
 
+function parseProfileSegment(configStr) {
+  if (!configStr || typeof configStr !== 'string') return null;
+  let clean = configStr.trim();
+  try {
+    clean = decodeURIComponent(clean);
+  } catch {}
+  if (clean.toLowerCase() === 'kids') {
+    return { kidsOnly: true, name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, maxResults: 1 };
+  }
+  if (!clean.startsWith('p_')) return null;
+  try {
+    const b64 = clean.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+    const obj = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+    if (!obj || typeof obj !== 'object') return null;
+    return {
+      profileId: obj.id ? String(obj.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 12) : '',
+      name: obj.n ? String(obj.n).slice(0, 32) : '',
+      kidsOnly: Boolean(obj.k),
+      maxRes: obj.r === '1080p' ? '1080p' : '4k',
+      maxSizeGb: Number.isFinite(Number(obj.s)) && Number(obj.s) >= 4 && Number(obj.s) <= 80 ? Number(obj.s) : 40,
+      maxResults: Number(obj.l) >= 1 && Number(obj.l) <= 5 ? Number(obj.l) : 1,
+      catalogs: Array.isArray(obj.c) ? obj.c.map(String).slice(0, 10) : null,
+      region: obj.g ? String(obj.g).slice(0, 16) : 'all',
+    };
+  } catch {
+    return null;
+  }
+}
+
 function parseAddonConfigSegment(configStr, envConfig = {}) {
   const defaults = {
     debridProvider: envConfig.debridProvider || 'realdebrid',
     apiKey: envConfig.debridApiKey || '',
     maxSizeGb: envConfig.maxStreamSizeGb || 40,
     maxResults: envConfig.maxStreamResults || 1,
+    maxRes: '4k',
+    kidsOnly: false,
   };
 
   if (!configStr || typeof configStr !== 'string') return defaults;
+
+  const prof = parseProfileSegment(configStr);
+  if (prof) {
+    return {
+      ...defaults,
+      maxSizeGb: prof.maxSizeGb || defaults.maxSizeGb,
+      maxResults: prof.maxResults || defaults.maxResults,
+      maxRes: prof.maxRes || '4k',
+      kidsOnly: Boolean(prof.kidsOnly),
+    };
+  }
 
   let decoded = configStr;
   try {
@@ -1377,6 +1446,7 @@ function filterAndRankStreams(
     hasDebrid = false,
     maxSizeGb = 40,
     maxResults = 1,
+    maxRes = '4k',
     nativeLangs = null,
     allowHardcodedSubFallback = false,
     allowMultiAudioFallback = false,
@@ -1496,6 +1566,10 @@ function filterAndRankStreams(
     seenKeys.add(dedupKey);
 
     const resolution = detectResolution(inspectText);
+    if (!allowRelaxedFallback && maxRes === '1080p' && (resolution === '4K' || resolution === '1440p')) {
+      recordReject('exceeds_profile_max_res');
+      continue;
+    }
     const videoCodec = detectVideoCodec(inspectText);
     const shortCodec = videoCodec === 'H.265/HEVC' ? 'HEVC' : videoCodec === 'AV1' ? 'AV1' : 'H.264';
     const hdrInfo = detectHdrTags(inspectText);
@@ -1798,7 +1872,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v15:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v16:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1817,21 +1891,24 @@ async function handleStreamRequest({
   const encodedId = encodeURIComponent(cleanId);
   const imdbRoot = cleanId.split(':')[0];
 
-  // Fetch Cinemeta production country in parallel (50ms, cached 24h) so European/Turkish originals are NEVER blocked!
-  const countryCacheKey = `meta_country:${type}:${imdbRoot}`;
-  const cachedCountry = cache ? cache.get(countryCacheKey) : undefined;
-  const countryPromise =
-    cachedCountry !== undefined || simulateTimeout
-      ? Promise.resolve(cachedCountry || '')
+  // Fetch Cinemeta country & genres in parallel (50ms, cached 24h) for country-aware audio & Kids-Safe enforcement!
+  const metaInfoCacheKey = `meta_info:${type}:${imdbRoot}`;
+  const cachedMetaInfo = cache ? cache.get(metaInfoCacheKey) : undefined;
+  const metaInfoPromise =
+    cachedMetaInfo !== undefined || simulateTimeout
+      ? Promise.resolve(cachedMetaInfo || { country: '', genres: [] })
       : fetchJsonWithTimeout(`https://v3-cinemeta.strem.io/meta/${encodedType}/${encodeURIComponent(imdbRoot)}.json`, {
           timeoutMs: 2200,
         })
           .then((d) => {
-            const c = String(d?.meta?.country || '');
-            if (cache) cache.set(countryCacheKey, c, 24 * 60 * 60 * 1000);
-            return c;
+            const info = {
+              country: String(d?.meta?.country || ''),
+              genres: Array.isArray(d?.meta?.genres) ? d.meta.genres.map((g) => String(g).toLowerCase()) : [],
+            };
+            if (cache) cache.set(metaInfoCacheKey, info, 24 * 60 * 60 * 1000);
+            return info;
           })
-          .catch(() => '');
+          .catch(() => ({ country: '', genres: [] }));
 
   const upstreamRequests = [
     fetchJsonWithTimeout(buildTorrentioUrl(type, cleanId, parsedConfig, hasDebrid), {
@@ -1881,8 +1958,21 @@ async function handleStreamRequest({
     );
   }
 
-  const [responses, titleCountry] = await Promise.all([Promise.all(upstreamRequests), countryPromise]);
-  const nativeLangs = detectNativeLangCodesFromCountry(titleCountry);
+  const [responses, metaInfo] = await Promise.all([Promise.all(upstreamRequests), metaInfoPromise]);
+  if (parsedConfig.kidsOnly) {
+    const blockedKidsGenres = new Set(['horror', 'thriller', 'crime', 'adult', 'erotic', 'war']);
+    const hasBlockedGenre = (metaInfo?.genres || []).some((g) => blockedKidsGenres.has(g));
+    if (hasBlockedGenre) {
+      return {
+        payload: { streams: [] },
+        stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0, blockedReason: 'kids_safe_blocked' },
+        selectedMeta: [],
+        cacheHit: false,
+        cacheControl: getCacheControlHeader('stream'),
+      };
+    }
+  }
+  const nativeLangs = detectNativeLangCodesFromCountry(metaInfo?.country || '');
   const mergedRawStreams = [];
   for (const resp of responses) {
     const arr = Array.isArray(resp.data?.streams) ? resp.data.streams : [];
@@ -1896,12 +1986,13 @@ async function handleStreamRequest({
   const desiredCount = Math.max(1, parsedConfig.maxResults || 1);
   const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 6) : desiredCount;
 
-  // Tier 1: Pure Original-Audio (country-aware!), zero foreign dubs/multi packs, zero hardcoded subs, <= maxSizeGb (40 GB)
+  // Tier 1: Pure Original-Audio (country-aware!), zero foreign dubs/multi packs, zero hardcoded subs, <= maxSizeGb
   let filtered = filterAndRankStreams(mergedRawStreams, {
     type,
     hasDebrid,
     maxSizeGb: parsedConfig.maxSizeGb,
     maxResults: poolLimit,
+    maxRes: parsedConfig.maxRes,
     nativeLangs,
     allowHardcodedSubFallback: false,
     allowMultiAudioFallback: false,
@@ -1915,6 +2006,7 @@ async function handleStreamRequest({
       hasDebrid,
       maxSizeGb: Math.max(parsedConfig.maxSizeGb, 60),
       maxResults: poolLimit,
+      maxRes: parsedConfig.maxRes,
       nativeLangs,
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
@@ -1929,6 +2021,7 @@ async function handleStreamRequest({
       hasDebrid,
       maxSizeGb: 120,
       maxResults: poolLimit,
+      maxRes: '4k',
       nativeLangs,
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
@@ -1936,8 +2029,8 @@ async function handleStreamRequest({
     });
   }
 
-  // Stage 2: Deep RD Cloud & Direct HTTP Rescue — ONLY fires when Stage 1 cached RD+ returned 0 streams!
-  // Rescues rare European/French/Spanish/Italian/Turkish shows (e.g. Les aventurières) via RD cloud caching!
+  // Stage 2: 100% Pure Real-Debrid Cloud Rescue (ZERO third-party HTTP scrapers, ZERO P2P!)
+  // Fires ONLY when Stage 1 cached RD+ returned 0 streams (e.g. rare European series like Les aventurières)!
   let isDeepRescue = false;
   if (hasDebrid && !simulateTimeout && filtered.streams.length === 0) {
     const rescueTimeout = 4500;
@@ -1953,12 +2046,6 @@ async function handleStreamRequest({
         `https://comet.elfhosted.com/${cometAllCfg}/stream/${encodedType}/${encodedId}.json`,
         { timeoutMs: rescueTimeout }
       ).then((d) => ({ provider: 'Comet RD', data: d })),
-      fetchJsonWithTimeout(`https://webstreamr.hayd.uk/stream/${encodedType}/${encodedId}.json`, {
-        timeoutMs: rescueTimeout,
-      }).then((d) => ({ provider: 'WebStreamr Direct', data: d })),
-      fetchJsonWithTimeout(`https://nuviostreams.hayd.uk/stream/${encodedType}/${encodedId}.json`, {
-        timeoutMs: rescueTimeout,
-      }).then((d) => ({ provider: 'Nuvio Direct', data: d })),
     ]);
 
     const rescueRawStreams = [];
@@ -1977,6 +2064,7 @@ async function handleStreamRequest({
         hasDebrid: true,
         maxSizeGb: Math.max(parsedConfig.maxSizeGb, 60),
         maxResults: poolLimit,
+        maxRes: parsedConfig.maxRes,
         nativeLangs,
         allowHardcodedSubFallback: true,
         allowMultiAudioFallback: false,
@@ -1989,6 +2077,7 @@ async function handleStreamRequest({
           hasDebrid: true,
           maxSizeGb: 120,
           maxResults: poolLimit,
+          maxRes: '4k',
           nativeLangs,
           allowHardcodedSubFallback: true,
           allowMultiAudioFallback: true,
@@ -2122,7 +2211,7 @@ async function handleStreamRequest({
   };
 }
 
-  return { parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
+  return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
 })();
 
 const { handleSubtitlesRequest, handleTranslatedSubtitleRequest } = (() => {
@@ -2842,7 +2931,7 @@ export { filterAndRankStreams, handleStreamRequest, handleSubtitlesRequest, hand
 // ---------------- HTTP Server ----------------
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, HEAD');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS, HEAD');
   res.setHeader('Access-Control-Allow-Headers', '*');
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, X-Cache');
@@ -2850,6 +2939,40 @@ function setCorsHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
+}
+
+function rdApiRequest(apiPath, apiKey, { method = 'GET', timeoutMs = 6000 } = {}) {
+  return new Promise((resolve) => {
+    if (!apiKey) return resolve({ status: 401, data: null });
+    const req = https.request(
+      `https://api.real-debrid.com/rest/1.0${apiPath}`,
+      {
+        method,
+        timeout: timeoutMs,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'User-Agent': 'BestPlay-Supporter-Hub/12.0',
+        },
+      },
+      (r) => {
+        let b = '';
+        r.on('data', (c) => (b += c));
+        r.on('end', () => {
+          try {
+            resolve({ status: r.statusCode || 200, data: b ? JSON.parse(b) : null });
+          } catch {
+            resolve({ status: r.statusCode || 200, data: null });
+          }
+        });
+      }
+    );
+    req.on('error', () => resolve({ status: 502, data: null }));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ status: 504, data: null });
+    });
+    req.end();
+  });
 }
 
 function isValidAccessToken(provided, expected) {
@@ -3009,14 +3132,78 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
+      if (pathname === '/api/rd/status') {
+        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const u = await rdApiRequest('/user', rdKey);
+        const premiumSec = Number(u.data?.premium || 0);
+        sendJson(
+          res,
+          200,
+          {
+            ok: u.status === 200,
+            premium: u.data?.type === 'premium',
+            premiumDays: premiumSec > 0 ? Math.round(premiumSec / 86400) : 0,
+            privateTokenLocked: Boolean(accessToken),
+            failClosedDebrid: true,
+            zeroP2P: true,
+          },
+          { cacheControl: 'no-store' }
+        );
+        return;
+      }
+
+      if (pathname === '/api/rd/downloads') {
+        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const r = await rdApiRequest('/downloads?limit=25', rdKey);
+        const downloads = Array.isArray(r.data)
+          ? r.data.map((d) => ({
+              id: String(d.id || ''),
+              filename: String(d.filename || ''),
+              filesize: Number(d.filesize || 0),
+              download: String(d.download || ''),
+              generated: String(d.generated || ''),
+            }))
+          : [];
+        sendJson(res, 200, { downloads }, { cacheControl: 'no-store' });
+        return;
+      }
+
+      const rdDelMatch = pathname.match(/^\/api\/rd\/downloads\/([a-zA-Z0-9_-]+)$/);
+      if (rdDelMatch && req.method === 'DELETE') {
+        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const r = await rdApiRequest(`/downloads/delete/${encodeURIComponent(rdDelMatch[1])}`, rdKey, {
+          method: 'DELETE',
+        });
+        sendJson(res, r.status >= 200 && r.status < 300 ? 200 : 502, { ok: r.status >= 200 && r.status < 300 }, { cacheControl: 'no-store' });
+        return;
+      }
+
+      if (pathname === '/api/rd/torrents') {
+        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const r = await rdApiRequest('/torrents?limit=20', rdKey);
+        const torrents = Array.isArray(r.data)
+          ? r.data.map((t) => ({
+              id: String(t.id || ''),
+              filename: String(t.filename || ''),
+              bytes: Number(t.bytes || 0),
+              progress: Number(t.progress || 0),
+              status: String(t.status || ''),
+              added: String(t.added || ''),
+            }))
+          : [];
+        sendJson(res, 200, { torrents }, { cacheControl: 'no-store' });
+        return;
+      }
+
       const manifestMatch = pathname.match(/^(?:\/([^/]+))?\/manifest\.json$/);
       if (manifestMatch) {
-        const isKidsMode = String(manifestMatch[1] || '').toLowerCase() === 'kids';
-        const manifestKey = `manifest:v11:${isKidsMode ? 'kids' : 'full'}:${origin}`;
+        const seg = String(manifestMatch[1] || '');
+        const profileOpts = parseProfileSegment(seg) || {};
+        const manifestKey = `manifest:v12:${seg || 'default'}:${origin}`;
         let manifest = cache.get(manifestKey);
         const cacheHit = Boolean(manifest);
         if (!manifest) {
-          manifest = buildManifest(origin, { kidsOnly: isKidsMode });
+          manifest = buildManifest(origin, profileOpts);
           cache.set(manifestKey, manifest, 3600_000);
         }
         sendJson(res, 200, manifest, {
