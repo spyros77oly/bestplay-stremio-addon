@@ -1124,14 +1124,20 @@ function extractDisplayFilename(streamObj) {
     return String(streamObj.behaviorHints.filename).trim();
   }
   const raw = String(streamObj?.title || streamObj?.description || '');
-  const lines = raw
+  const rawLines = raw
     .split(/\r?\n/)
-    .map((l) => l.replace(/^[📄📁🎬⭐\s]+/, '').trim())
+    .map((l) => l.trim())
     .filter(Boolean);
-  for (const line of lines) {
-    if (/\.(mp4|mkv|m4v|webm|avi)(?:\b|$)/i.test(line)) return line;
+  const stripIcon = (l) => l.replace(/^(?:📄|📁|🎬|⭐|💿|🎞️|📦|\s)+/u, '').trim();
+  for (const line of rawLines) {
+    const clean = stripIcon(line);
+    if (/\.(mp4|mkv|m4v|webm|avi)(?:\b|$)/i.test(clean)) return clean;
   }
-  return lines[0] || 'BestPlay.Verified.Stream';
+  for (const line of rawLines) {
+    const folderMatch = line.match(/📁\s*([^\n]+)/u);
+    if (folderMatch && folderMatch[1].trim()) return folderMatch[1].trim();
+  }
+  return stripIcon(rawLines[0] || '') || 'BestPlay.Verified.Stream';
 }
 
 /**
@@ -1149,6 +1155,7 @@ function filterAndRankStreams(
     allowHardcodedSubFallback = false,
     allowMultiAudioFallback = false,
     allowRelaxedFallback = false,
+    allowUncachedDebrid = false,
   } = {}
 ) {
   if (!Array.isArray(rawStreams)) {
@@ -1199,7 +1206,8 @@ function filterAndRankStreams(
       continue;
     }
 
-    if (hasDebrid && UNCACHED_DEBRID_PATTERN.test(inspectText)) {
+    const isUncachedDebrid = UNCACHED_DEBRID_PATTERN.test(inspectText);
+    if (hasDebrid && !allowUncachedDebrid && isUncachedDebrid) {
       recordReject('uncached_debrid');
       continue;
     }
@@ -1305,6 +1313,7 @@ function filterAndRankStreams(
 
     const score =
       (s.url ? 10000 : 0) +
+      (isUncachedDebrid ? -1200 : 0) +
       resolutionScore +
       audioInfo.score +
       hdrInfo.score +
@@ -1322,14 +1331,19 @@ function filterAndRankStreams(
     if (audioInfo.shortTag) badgeParts.push(audioInfo.shortTag);
     else badgeParts.push(shortCodec);
 
+    const isDirectHttp = /webstreamr|nuvio/i.test(sourceLabel);
     const tierLabel =
-      resolution === '4K' && audioInfo.isAtmos
-        ? 'BestPlay 4K ATMOS ⚡'
-        : resolution === '4K'
-          ? 'BestPlay 4K UHD ⚡'
-          : s.url
-            ? 'BestPlay [RD+] ⚡'
-            : 'BestPlay ⚡';
+      allowUncachedDebrid && !isDirectHttp
+        ? 'BestPlay [RD Cloud] ⚡'
+        : isDirectHttp
+          ? 'BestPlay [Direct] ⚡'
+          : resolution === '4K' && audioInfo.isAtmos
+            ? 'BestPlay 4K ATMOS ⚡'
+            : resolution === '4K'
+              ? 'BestPlay 4K UHD ⚡'
+              : s.url
+                ? 'BestPlay [RD+] ⚡'
+                : 'BestPlay ⚡';
 
     const streamName = `${tierLabel}\n${badgeParts.join(' · ')}`;
 
@@ -1339,9 +1353,13 @@ function filterAndRankStreams(
     metaLineParts.push(`💾 ${formatSizeLabel(sizeGb)}`);
     if (seeders > 0) metaLineParts.push(`👤 ${seeders}`);
 
-    const statusTag = s.url
-      ? `Instant [RD+] · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
-      : `P2P Swarm · ${sourceQuality.label}`;
+    const statusTag = isDirectHttp
+      ? `Direct HD · Original Audio · 🇬🇷 EL Subs`
+      : allowUncachedDebrid
+        ? `RD Cloud Cache · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
+        : s.url
+          ? `Instant [RD+] · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
+          : `P2P Swarm · ${sourceQuality.label}`;
 
     const formattedTitle = [
       displayFile,
@@ -1405,18 +1423,22 @@ function filterAndRankStreams(
   };
 }
 
-function buildTorrentioUrl(type, id, config, hasDebrid) {
+function buildTorrentioUrl(type, id, config, hasDebrid, includeUncached = false) {
   // Search ALL Torrentio trackers (incl. rutracker/rutor for Turkish/European series) — Tier-1 filter handles pure original audio!
   const parts = [hasDebrid ? 'sort=qualitysize' : 'sort=qualityseeders'];
   if (hasDebrid) {
     parts.push('qualityfilter=threed,scr,cam,unknown');
-    parts.push('debridoptions=nodownloadlinks,nocatalog');
+    parts.push(includeUncached ? 'debridoptions=nocatalog' : 'debridoptions=nodownloadlinks,nocatalog');
     parts.push(`${config.debridProvider}=${config.apiKey}`);
   }
   return `https://torrentio.strem.fun/${parts.join('|')}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
 }
 
-function buildStremThruTorzUrl(type, id, config) {
+function buildTorrentsDbUrl(type, id, config) {
+  return `https://torrentsdb.com/${config.debridProvider}=${config.apiKey}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
+}
+
+function buildStremThruTorzUrl(type, id, config, cachedOnly = true) {
   const storeCode =
     config.debridProvider === 'alldebrid'
       ? 'ad'
@@ -1427,16 +1449,16 @@ function buildStremThruTorzUrl(type, id, config) {
           : 'rd';
   const cfg = encodeJsonBase64({
     stores: [{ c: storeCode, t: config.apiKey }],
-    cached: true,
+    cached: cachedOnly,
   });
   return `https://stremthru.13377001.xyz/stremio/torz/${cfg}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
 }
 
-function buildCometConfigBase64(config) {
+function buildCometConfigBase64(config, cachedOnly = true) {
   return encodeJsonBase64({
     maxResultsPerResolution: 15,
     maxSize: 0,
-    cachedOnly: true,
+    cachedOnly,
     sortCachedUncachedTogether: false,
     removeTrash: true,
     resultFormat: ['all'],
@@ -1535,7 +1557,7 @@ async function handleStreamRequest({
       !parsedConfig.apiKey.includes('YOUR_')
   );
 
-  const cacheKey = `stream:v14:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v15:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1595,14 +1617,18 @@ async function handleStreamRequest({
         timeoutMs: timeoutBudget,
         simulateTimeout,
       }).then((d) => ({ provider: 'Meteor RD+', data: d })),
-      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig), {
+      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig, true), {
         timeoutMs: Math.min(timeoutBudget, 4500),
         simulateTimeout,
       }).then((d) => ({ provider: 'StremThru Torz RD+', data: d })),
       fetchJsonWithTimeout(buildSootioUrl(type, cleanId, parsedConfig), {
         timeoutMs: Math.min(timeoutBudget, 4500),
         simulateTimeout,
-      }).then((d) => ({ provider: 'Sootio RD+', data: d }))
+      }).then((d) => ({ provider: 'Sootio RD+', data: d })),
+      fetchJsonWithTimeout(buildTorrentsDbUrl(type, cleanId, parsedConfig), {
+        timeoutMs: Math.min(timeoutBudget, 4500),
+        simulateTimeout,
+      }).then((d) => ({ provider: 'TorrentsDB RD+', data: d }))
     );
   } else {
     const aioUrl = `${PREBUILT_BESTPLAY_SAFE_P2P_BASE}/stream/${encodedType}/${encodedId}.json`;
@@ -1669,11 +1695,78 @@ async function handleStreamRequest({
     });
   }
 
+  // Stage 2: Deep RD Cloud & Direct HTTP Rescue — ONLY fires when Stage 1 cached RD+ returned 0 streams!
+  // Rescues rare European/French/Spanish/Italian/Turkish shows (e.g. Les aventurières) via RD cloud caching!
+  let isDeepRescue = false;
+  if (hasDebrid && !simulateTimeout && filtered.streams.length === 0) {
+    const rescueTimeout = 4500;
+    const cometAllCfg = buildCometConfigBase64(parsedConfig, false);
+    const rescueResponses = await Promise.all([
+      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig, false), {
+        timeoutMs: rescueTimeout,
+      }).then((d) => ({ provider: 'StremThru Torz RD', data: d })),
+      fetchJsonWithTimeout(buildTorrentioUrl(type, cleanId, parsedConfig, true, true), {
+        timeoutMs: rescueTimeout,
+      }).then((d) => ({ provider: 'Torrentio RD', data: d })),
+      fetchJsonWithTimeout(
+        `https://comet.elfhosted.com/${cometAllCfg}/stream/${encodedType}/${encodedId}.json`,
+        { timeoutMs: rescueTimeout }
+      ).then((d) => ({ provider: 'Comet RD', data: d })),
+      fetchJsonWithTimeout(`https://webstreamr.hayd.uk/stream/${encodedType}/${encodedId}.json`, {
+        timeoutMs: rescueTimeout,
+      }).then((d) => ({ provider: 'WebStreamr Direct', data: d })),
+      fetchJsonWithTimeout(`https://nuviostreams.hayd.uk/stream/${encodedType}/${encodedId}.json`, {
+        timeoutMs: rescueTimeout,
+      }).then((d) => ({ provider: 'Nuvio Direct', data: d })),
+    ]);
+
+    const rescueRawStreams = [];
+    for (const resp of rescueResponses) {
+      const arr = Array.isArray(resp.data?.streams) ? resp.data.streams : [];
+      for (const s of arr) {
+        if (s && typeof s === 'object') {
+          rescueRawStreams.push({ ...s, _sourceProvider: resp.provider });
+        }
+      }
+    }
+
+    if (rescueRawStreams.length > 0) {
+      let rescueFiltered = filterAndRankStreams(rescueRawStreams, {
+        type,
+        hasDebrid: true,
+        maxSizeGb: Math.max(parsedConfig.maxSizeGb, 60),
+        maxResults: poolLimit,
+        nativeLangs,
+        allowHardcodedSubFallback: true,
+        allowMultiAudioFallback: false,
+        allowRelaxedFallback: false,
+        allowUncachedDebrid: true,
+      });
+      if (rescueFiltered.streams.length === 0) {
+        rescueFiltered = filterAndRankStreams(rescueRawStreams, {
+          type,
+          hasDebrid: true,
+          maxSizeGb: 120,
+          maxResults: poolLimit,
+          nativeLangs,
+          allowHardcodedSubFallback: true,
+          allowMultiAudioFallback: true,
+          allowRelaxedFallback: true,
+          allowUncachedDebrid: true,
+        });
+      }
+      if (rescueFiltered.streams.length > 0) {
+        filtered = rescueFiltered;
+        isDeepRescue = true;
+      }
+    }
+  }
+
   let finalStreams = filtered.streams.slice(0, desiredCount);
   let finalMeta = filtered.selectedMeta.slice(0, desiredCount);
   let rejectedUnverifiedDebrid = 0;
 
-  if (hasDebrid && !simulateTimeout && filtered.streams.length > 0) {
+  if (hasDebrid && !isDeepRescue && !simulateTimeout && filtered.streams.length > 0) {
     const isCloudRender = Boolean(process.env.RENDER);
     const probeTimeoutMs = isCloudRender ? 4500 : Math.min(timeoutBudget, 3500);
     const verifiedStreams = [];
