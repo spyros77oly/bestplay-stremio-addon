@@ -745,7 +745,6 @@ const KIDS_UNSAFE_TITLE_RE =
 
 const CURATED_EURO_SERIES = [
   { id: 'tt2531336', name: 'Lupin', year: '2021–', rating: '7.5', region: 'French', genres: ['French', 'Crime', 'Drama', 'Mystery'] },
-  { id: 'tt41228966', name: 'Les aventurières', year: '2025–', rating: '7.2', region: 'French', genres: ['French', 'Drama', 'Adventure'] },
   { id: 'tt4063800', name: 'Le Bureau des Légendes (The Bureau)', year: '2015–2020', rating: '8.7', region: 'French', genres: ['French', 'Thriller', 'Drama'] },
   { id: 'tt5753856', name: 'Dark', year: '2017–2020', rating: '8.7', region: 'German', genres: ['German', 'Sci-Fi', 'Mystery', 'Thriller'] },
   { id: 'tt4378376', name: 'Babylon Berlin', year: '2017–', rating: '8.4', region: 'German', genres: ['German', 'Crime', 'Drama', 'Thriller'] },
@@ -1157,7 +1156,7 @@ const UNCACHED_DEBRID_PATTERN =
 
 const FORBIDDEN_LOCAL_URL_PATTERN = /(localhost|127\.0\.0\.1|0\.0\.0\.0|trycloudflare\.com|sample-stream)/i;
 const PLACEHOLDER_VIDEO_URL_PATTERN =
-  /(\/status\/video\/|\/videos\/downloading|\/videos\/failed|downloading\.mp4|slate\.elfhosted\.com|infringement|rate_?limit|uncached)/i;
+  /(\/status\/video\/|\/videos\/downloading|\/videos\/failed|\/v0\/store\/_\/static\/|download_?failed|download_?error|downloading\.mp4|slate\.elfhosted\.com|infringement|legal[_-]?reason|unavailable|dmca|rate_?limit|uncached|error\.mp4|blocked\.mp4)/i;
 const MIN_REAL_VIDEO_BYTES = 25 * 1024 * 1024;
 
 function encodeJsonBase64(obj) {
@@ -1938,7 +1937,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v19:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v20:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -2214,25 +2213,40 @@ async function handleStreamRequest({
   let finalMeta = filtered.selectedMeta.slice(0, desiredCount);
   let rejectedUnverifiedDebrid = 0;
 
-  if (hasDebrid && !isDeepRescue && !simulateTimeout && filtered.streams.length > 0) {
+  if (hasDebrid && !simulateTimeout && filtered.streams.length > 0) {
     const isCloudRender = Boolean(process.env.RENDER);
     const probeTimeoutMs = isCloudRender ? 4500 : Math.min(timeoutBudget, 3500);
     const verifiedStreams = [];
     const verifiedMeta = [];
+    let hardRejectedCount = 0;
 
     const verifySingleCandidate = async (candidate, meta) => {
-      if (isCloudRender) {
+      if (isCloudRender || isDeepRescue) {
         const redir = await probeRedirectLocation(candidate.url, { timeoutMs: probeTimeoutMs });
         const loc = redir?.location || '';
-        const isOkDirect = redir && (redir.status === 200 || redir.status === 206);
+        const status = redir?.status || 0;
+
+        // Hard-reject HTTP 451 (Unavailable for Legal Reasons), 403, 404, 410, or any placeholder/error MP4 redirect!
+        const isLegalOrPlaceholder =
+          status === 451 ||
+          status === 403 ||
+          status === 404 ||
+          status === 410 ||
+          (loc && PLACEHOLDER_VIDEO_URL_PATTERN.test(loc));
+        if (isLegalOrPlaceholder) {
+          return { hardDead: true };
+        }
+
+        const isOkDirect = status === 200 || status === 206;
         const redirectsToDebridCdn =
-          redir &&
-          redir.status >= 300 &&
-          redir.status < 400 &&
+          status >= 300 &&
+          status < 400 &&
           /^https:\/\/[^/]*(?:real-debrid\.com|rdeb\.io|alldebrid\.com|premiumize\.me|torbox\.app)/i.test(loc) &&
           !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
 
-        if (!redirectsToDebridCdn && !isOkDirect) return null;
+        if (!redirectsToDebridCdn && !isOkDirect) {
+          return { hardDead: status >= 300 };
+        }
         return {
           stream: {
             ...candidate,
@@ -2249,6 +2263,16 @@ async function handleStreamRequest({
       }
 
       const probe = await probeVideoUrl(candidate.url, { timeoutMs: probeTimeoutMs });
+      if (
+        probe &&
+        (probe.status === 451 ||
+          probe.status === 403 ||
+          probe.status === 404 ||
+          probe.status === 410 ||
+          PLACEHOLDER_VIDEO_URL_PATTERN.test(String(probe.effectiveUrl || '')))
+      ) {
+        return { hardDead: true };
+      }
       const isOkStatus = probe && (probe.status === 200 || probe.status === 206);
       const isCleanUrl =
         probe &&
@@ -2257,7 +2281,7 @@ async function handleStreamRequest({
         !PLACEHOLDER_VIDEO_URL_PATTERN.test(probe.effectiveUrl);
       const isRealFileSize = probe && probe.totalBytes >= MIN_REAL_VIDEO_BYTES;
 
-      if (!isOkStatus || !isCleanUrl || !isRealFileSize) return null;
+      if (!isOkStatus || !isCleanUrl || !isRealFileSize) return { hardDead: Boolean(probe && probe.status > 0) };
 
       const verifiedSizeGb = +(probe.totalBytes / 1024 ** 3).toFixed(2);
       const verifiedSizeLabel = formatSizeLabel(verifiedSizeGb);
@@ -2290,17 +2314,24 @@ async function handleStreamRequest({
     );
 
     for (const res of results) {
-      if (res && verifiedStreams.length < desiredCount) {
+      if (res && res.stream && verifiedStreams.length < desiredCount) {
         verifiedStreams.push(res.stream);
         verifiedMeta.push(res.meta);
-      } else if (!res) {
+      } else {
         rejectedUnverifiedDebrid += 1;
+        if (res && res.hardDead) hardRejectedCount += 1;
       }
     }
 
     if (verifiedStreams.length === 0) {
-      finalStreams = filtered.streams.slice(0, desiredCount);
-      finalMeta = filtered.selectedMeta.slice(0, desiredCount);
+      // NEVER return broken legal-blocked / download_failed.mp4 / infringement streams!
+      if (hardRejectedCount > 0 || isDeepRescue) {
+        finalStreams = [];
+        finalMeta = [];
+      } else {
+        finalStreams = filtered.streams.slice(0, desiredCount);
+        finalMeta = filtered.selectedMeta.slice(0, desiredCount);
+      }
     } else {
       finalStreams = verifiedStreams;
       finalMeta = verifiedMeta;
