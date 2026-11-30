@@ -1055,16 +1055,9 @@ const { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRa
 const VALID_TYPES = new Set(['movie', 'series', 'anime']);
 const IMDB_ID_RE = /^(?:tt\d+(?::\d+:\d+)?|kitsu:\d+(?::\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i;
 
-const PREBUILT_BESTPLAY_SAFE_P2P_BASE =
-  'https://aiostreamsfortheweebs.midnightignite.me/stremio/82916bd8-8215-48bd-a66c-41d487150d51/eyJpIjoiWXdicWYrcDFvRDBWbkFBTE1Cc0MzQT09IiwiZSI6Ii9XVk1RYnVBMFBmWVFCVEoxaENPNFZodFRpWmNLK3pKT1d1eUhIenc2VTRvKzFQV2tHa0ZPYVk1OTlHVFl2cHQiLCJ0IjoiYSJ9';
-
-const PUBLIC_TRACKER_SOURCES = [
-  'tracker:udp://tracker.opentrackr.org:1337/announce',
-  'tracker:udp://open.stealth.si:80/announce',
-  'tracker:udp://tracker.torrent.eu.org:451/announce',
-  'tracker:udp://open.demonii.com:1337/announce',
-  'tracker:udp://exodus.desync.com:6969/announce',
-];
+// Strict Encrypted Debrid CDN Whitelist: ONLY verified direct HTTPS Debrid CDN URLs may EVER reach the user's Stremio player!
+const STRICT_DEBRID_CDN_RE =
+  /^https:\/\/[a-z0-9.-]+\.(?:real-debrid\.com|rdeb\.io|alldebrid\.com|premiumize\.me|torbox\.app)\//i;
 
 // Country-aware dub filters: a language's tags/flags are ONLY treated as "foreign dubs"
 // when that language is NOT the movie/series's native production country (from Cinemeta)!
@@ -1492,17 +1485,12 @@ function filterAndRankStreams(
       recordReject('non_video_card');
       continue;
     }
-    if (hasDebrid) {
-      if (!s.url || !/^https?:\/\//i.test(String(s.url))) {
-        recordReject('missing_direct_url');
-        continue;
-      }
-      if (FORBIDDEN_LOCAL_URL_PATTERN.test(String(s.url)) || PLACEHOLDER_VIDEO_URL_PATTERN.test(String(s.url))) {
-        recordReject('forbidden_or_placeholder_url');
-        continue;
-      }
-    } else if (!(s.url || s.infoHash)) {
-      recordReject('missing_source');
+    if (!s.url || !/^https:\/\//i.test(String(s.url))) {
+      recordReject('missing_https_url');
+      continue;
+    }
+    if (FORBIDDEN_LOCAL_URL_PATTERN.test(String(s.url)) || PLACEHOLDER_VIDEO_URL_PATTERN.test(String(s.url))) {
+      recordReject('forbidden_or_placeholder_url');
       continue;
     }
 
@@ -1570,11 +1558,7 @@ function filterAndRankStreams(
     }
 
     const displayFile = extractDisplayFilename(s);
-    const dedupKey = s.url
-      ? `url:${s.url}`
-      : s.infoHash
-        ? `hash:${String(s.infoHash).toLowerCase()}:${s.fileIdx ?? 0}`
-        : `file:${displayFile.toLowerCase()}`;
+    const dedupKey = s.url ? `url:${s.url}` : `file:${displayFile.toLowerCase()}`;
     if (seenKeys.has(dedupKey)) {
       recordReject('duplicate');
       continue;
@@ -1647,19 +1631,14 @@ function filterAndRankStreams(
     if (audioInfo.shortTag) badgeParts.push(audioInfo.shortTag);
     else badgeParts.push(shortCodec);
 
-    const isDirectHttp = /webstreamr|nuvio/i.test(sourceLabel);
     const tierLabel =
-      allowUncachedDebrid && !isDirectHttp
+      allowUncachedDebrid
         ? 'BestPlay [RD Cloud] ⚡'
-        : isDirectHttp
-          ? 'BestPlay [Direct] ⚡'
-          : resolution === '4K' && audioInfo.isAtmos
-            ? 'BestPlay 4K ATMOS ⚡'
-            : resolution === '4K'
-              ? 'BestPlay 4K UHD ⚡'
-              : s.url
-                ? 'BestPlay [RD+] ⚡'
-                : 'BestPlay ⚡';
+        : resolution === '4K' && audioInfo.isAtmos
+          ? 'BestPlay 4K ATMOS ⚡'
+          : resolution === '4K'
+            ? 'BestPlay 4K UHD ⚡'
+            : 'BestPlay [RD+] ⚡';
 
     const streamName = `${tierLabel}\n${badgeParts.join(' · ')}`;
 
@@ -1669,13 +1648,9 @@ function filterAndRankStreams(
     metaLineParts.push(`💾 ${formatSizeLabel(sizeGb)}`);
     if (seeders > 0) metaLineParts.push(`👤 ${seeders}`);
 
-    const statusTag = isDirectHttp
-      ? `Direct HD · Original Audio · 🇬🇷 EL Subs`
-      : allowUncachedDebrid
-        ? `RD Cloud Cache · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
-        : s.url
-          ? `Instant [RD+] · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
-          : `P2P Swarm · ${sourceQuality.label}`;
+    const statusTag = allowUncachedDebrid
+      ? `RD Cloud · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
+      : `Direct RD HTTPS · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`;
 
     const formattedTitle = [
       displayFile,
@@ -1686,22 +1661,13 @@ function filterAndRankStreams(
     const normalized = {
       name: streamName,
       title: formattedTitle,
+      url: String(s.url),
       behaviorHints: {
         ...(s.behaviorHints && typeof s.behaviorHints === 'object' ? s.behaviorHints : {}),
-        ...(s.url ? { notWebReady: true } : {}),
+        notWebReady: true,
         filename: filename || displayFile,
       },
     };
-
-    if (s.url) normalized.url = String(s.url);
-    if (!hasDebrid && s.infoHash) {
-      normalized.infoHash = String(s.infoHash).toLowerCase();
-      const existingSources = Array.isArray(s.sources) ? s.sources : [];
-      normalized.sources = Array.from(
-        new Set([`dht:${normalized.infoHash}`, ...existingSources, ...PUBLIC_TRACKER_SOURCES])
-      );
-      if (typeof s.fileIdx === 'number') normalized.fileIdx = s.fileIdx;
-    }
 
     candidates.push({
       score,
@@ -1922,12 +1888,8 @@ async function handleStreamRequest({
       !parsedConfig.apiKey.includes('YOUR_')
   );
 
-  // Fail-closed security guard: on cloud/Render or when Real-Debrid is required, NEVER fall back to P2P BitTorrent!
-  const requireDebrid =
-    Boolean(process.env.RENDER) ||
-    String(process.env.REQUIRE_DEBRID || '').toLowerCase() === 'true' ||
-    Boolean(envConfig.requireDebrid);
-  if (requireDebrid && !hasDebrid) {
+  // Strict Fail-Closed Security Guard: NEVER operate without Real-Debrid / Debrid API Key (0.00% P2P!)
+  if (!hasDebrid) {
     return {
       payload: { streams: [] },
       stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0, blockedReason: 'debrid_required_fail_closed' },
@@ -1937,7 +1899,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v20:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v21:${parsedConfig.debridProvider}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -2027,14 +1989,6 @@ async function handleStreamRequest({
         }).then((d) => ({ provider: 'Peerflix RD+', data: d }))
       );
     }
-  } else {
-    const aioUrl = `${PREBUILT_BESTPLAY_SAFE_P2P_BASE}/stream/${encodedType}/${encodedId}.json`;
-    upstreamRequests.push(
-      fetchJsonWithTimeout(aioUrl, { timeoutMs: timeoutBudget, simulateTimeout }).then((d) => ({
-        provider: 'AIOStreams Safe',
-        data: d,
-      }))
-    );
   }
 
   const [responses, metaInfo] = await Promise.all([Promise.all(upstreamRequests), metaInfoPromise]);
@@ -2237,28 +2191,27 @@ async function handleStreamRequest({
           return { hardDead: true };
         }
 
-        const isOkDirect = status === 200 || status === 206;
+        const isOkDirect = (status === 200 || status === 206) && STRICT_DEBRID_CDN_RE.test(candidate.url);
         const redirectsToDebridCdn =
           status >= 300 &&
           status < 400 &&
-          /^https:\/\/[^/]*(?:real-debrid\.com|rdeb\.io|alldebrid\.com|premiumize\.me|torbox\.app)/i.test(loc) &&
+          STRICT_DEBRID_CDN_RE.test(loc) &&
           !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
 
         if (!redirectsToDebridCdn && !isOkDirect) {
-          return { hardDead: status >= 300 };
+          return { hardDead: true };
         }
         return {
           stream: {
             ...candidate,
-            // Zero-Indexer Privacy Mode (Sweden Hardening): hand Stremio the direct encrypted Real-Debrid HTTPS CDN URL!
-            // User's home IP NEVER connects to torrentio/comet/peerflix/meteor/sootio — zero indexer DNS leaks & zero RD key in stream URL!
+            // Zero-Indexer Privacy Mode (Sweden Hardening): ONLY direct encrypted Debrid HTTPS CDN URLs ever reach Stremio!
             url: redirectsToDebridCdn ? loc : candidate.url,
             behaviorHints: {
               ...(candidate.behaviorHints || {}),
               notWebReady: true,
             },
           },
-          meta: { ...meta, verifiedRedirect: true, directDebridCdn: redirectsToDebridCdn },
+          meta: { ...meta, verifiedRedirect: true, directDebridCdn: true },
         };
       }
 
@@ -2276,12 +2229,12 @@ async function handleStreamRequest({
       const isOkStatus = probe && (probe.status === 200 || probe.status === 206);
       const isCleanUrl =
         probe &&
-        /^https?:\/\//i.test(probe.effectiveUrl) &&
+        STRICT_DEBRID_CDN_RE.test(probe.effectiveUrl) &&
         !FORBIDDEN_LOCAL_URL_PATTERN.test(probe.effectiveUrl) &&
         !PLACEHOLDER_VIDEO_URL_PATTERN.test(probe.effectiveUrl);
       const isRealFileSize = probe && probe.totalBytes >= MIN_REAL_VIDEO_BYTES;
 
-      if (!isOkStatus || !isCleanUrl || !isRealFileSize) return { hardDead: Boolean(probe && probe.status > 0) };
+      if (!isOkStatus || !isCleanUrl || !isRealFileSize) return { hardDead: true };
 
       const verifiedSizeGb = +(probe.totalBytes / 1024 ** 3).toFixed(2);
       const verifiedSizeLabel = formatSizeLabel(verifiedSizeGb);
@@ -2323,19 +2276,9 @@ async function handleStreamRequest({
       }
     }
 
-    if (verifiedStreams.length === 0) {
-      // NEVER return broken legal-blocked / download_failed.mp4 / infringement streams!
-      if (hardRejectedCount > 0 || isDeepRescue) {
-        finalStreams = [];
-        finalMeta = [];
-      } else {
-        finalStreams = filtered.streams.slice(0, desiredCount);
-        finalMeta = filtered.selectedMeta.slice(0, desiredCount);
-      }
-    } else {
-      finalStreams = verifiedStreams;
-      finalMeta = verifiedMeta;
-    }
+    // Strict Fail-Closed Final Gate: NEVER return unverified indexer URLs, P2P, or legal-blocked streams!
+    finalStreams = verifiedStreams.filter((st) => st && typeof st.url === 'string' && STRICT_DEBRID_CDN_RE.test(st.url));
+    finalMeta = verifiedMeta.slice(0, finalStreams.length);
   }
 
   const finalStats = {
