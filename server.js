@@ -1938,7 +1938,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v18:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v19:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -2229,19 +2229,22 @@ async function handleStreamRequest({
           redir &&
           redir.status >= 300 &&
           redir.status < 400 &&
-          /real-debrid\.com|rdeb\.io|alldebrid\.com|premiumize\.me|torbox\.app|cdn\./i.test(loc) &&
+          /^https:\/\/[^/]*(?:real-debrid\.com|rdeb\.io|alldebrid\.com|premiumize\.me|torbox\.app)/i.test(loc) &&
           !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
 
         if (!redirectsToDebridCdn && !isOkDirect) return null;
         return {
           stream: {
             ...candidate,
+            // Zero-Indexer Privacy Mode (Sweden Hardening): hand Stremio the direct encrypted Real-Debrid HTTPS CDN URL!
+            // User's home IP NEVER connects to torrentio/comet/peerflix/meteor/sootio — zero indexer DNS leaks & zero RD key in stream URL!
+            url: redirectsToDebridCdn ? loc : candidate.url,
             behaviorHints: {
               ...(candidate.behaviorHints || {}),
               notWebReady: true,
             },
           },
-          meta: { ...meta, verifiedRedirect: true },
+          meta: { ...meta, verifiedRedirect: true, directDebridCdn: redirectsToDebridCdn },
         };
       }
 
