@@ -673,16 +673,16 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
 
   return {
     id: manifestId,
-    version: '12.0.0',
+    version: '12.1.0',
     name: displayName,
     description: kidsOnly
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
-      : `${qualitySummary} · 100% Pure Real-Debrid HTTPS (Zero P2P) · 100% Ελληνικοί Υπότιτλοι · ${catalogs.length} Προσαρμοσμένοι Κατάλογοι.`,
+      : `${qualitySummary} · 8 Pure Real-Debrid Indexers (Zero P2P) · EON TV Box Safe Backup · Όλοι οι Κατάλογοι (IMDb/Kitsu/TMDB) · 100% Ελληνικοί Υπότιτλοι.`,
     logo: `${cleanOrigin}/logo-256.svg`,
     background: `${cleanOrigin}/background-1920.svg`,
-    types: ['movie', 'series'],
+    types: ['movie', 'series', 'anime'],
     resources: ['catalog', 'meta', 'stream', 'subtitles'],
-    idPrefixes: ['tt'],
+    idPrefixes: ['tt', 'kitsu', 'tmdb'],
     catalogs,
     behaviorHints: {
       configurable: true,
@@ -1023,7 +1023,16 @@ async function handleMetaRequest({
     };
 
     if (Array.isArray(remoteMeta.videos) && remoteMeta.videos.length > 0) {
-      meta.videos = remoteMeta.videos;
+      meta.videos = remoteMeta.videos.map((v, idx) => ({
+        ...v,
+        id: String(v.id || `${baseImdbId}:${v.season || 1}:${v.episode || v.number || idx + 1}`),
+        season: Number(v.season ?? 1),
+        episode: Number(v.episode ?? v.number ?? idx + 1),
+        number: Number(v.number ?? v.episode ?? idx + 1),
+        title: String(v.title || v.name || `Episode ${v.episode ?? v.number ?? idx + 1}`),
+        name: String(v.name || v.title || `Episode ${v.episode ?? v.number ?? idx + 1}`),
+        released: String(v.released || v.firstAired || '2025-01-01T00:00:00.000Z'),
+      }));
     }
   }
 
@@ -1044,8 +1053,8 @@ async function handleMetaRequest({
 
 const { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest } = (() => {
 
-const VALID_TYPES = new Set(['movie', 'series']);
-const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
+const VALID_TYPES = new Set(['movie', 'series', 'anime']);
+const IMDB_ID_RE = /^(?:tt\d+(?::\d+:\d+)?|kitsu:\d+(?::\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i;
 
 const PREBUILT_BESTPLAY_SAFE_P2P_BASE =
   'https://aiostreamsfortheweebs.midnightignite.me/stremio/82916bd8-8215-48bd-a66c-41d487150d51/eyJpIjoiWXdicWYrcDFvRDBWbkFBTE1Cc0MzQT09IiwiZSI6Ii9XVk1RYnVBMFBmWVFCVEoxaENPNFZodFRpWmNLK3pKT1d1eUhIenc2VTRvKzFQV2tHa0ZPYVk1OTlHVFl2cHQiLCJ0IjoiYSJ9';
@@ -1791,6 +1800,10 @@ function buildTorrentsDbUrl(type, id, config) {
   return `https://torrentsdb.com/${config.debridProvider}=${config.apiKey}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
 }
 
+function buildPeerflixUrl(type, id, config) {
+  return `https://addon.peerflix.mov/${config.debridProvider}=${config.apiKey}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
+}
+
 function buildStremThruTorzUrl(type, id, config, cachedOnly = true) {
   const storeCode =
     config.debridProvider === 'alldebrid'
@@ -1925,7 +1938,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v17:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v18:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1940,15 +1953,18 @@ async function handleStreamRequest({
   }
 
   const timeoutBudget = Math.max(3000, Math.min(Number(httpTimeoutMs) || 3600, 3800));
-  const encodedType = encodeURIComponent(type);
+  const queryType = type === 'anime' ? 'series' : type;
+  const encodedType = encodeURIComponent(queryType);
   const encodedId = encodeURIComponent(cleanId);
-  const imdbRoot = cleanId.split(':')[0];
+  const isImdbId = /^tt\d+/i.test(cleanId);
+  const isKitsuId = /^kitsu:/i.test(cleanId);
+  const imdbRoot = isImdbId ? cleanId.split(':')[0] : '';
 
   // Fetch Cinemeta country, genres & release year in parallel (50ms, cached 24h)
-  const metaInfoCacheKey = `meta_info_v3:${type}:${imdbRoot}`;
-  const cachedMetaInfo = cache ? cache.get(metaInfoCacheKey) : undefined;
+  const metaInfoCacheKey = `meta_info_v3:${queryType}:${imdbRoot}`;
+  const cachedMetaInfo = cache && imdbRoot ? cache.get(metaInfoCacheKey) : undefined;
   const metaInfoPromise =
-    cachedMetaInfo !== undefined || simulateTimeout
+    !imdbRoot || cachedMetaInfo !== undefined || simulateTimeout
       ? Promise.resolve(cachedMetaInfo || { country: '', genres: [], year: 0, title: '' })
       : fetchJsonWithTimeout(`https://v3-cinemeta.strem.io/meta/${encodedType}/${encodeURIComponent(imdbRoot)}.json`, {
           timeoutMs: 2000,
@@ -1967,7 +1983,7 @@ async function handleStreamRequest({
           .catch(() => ({ country: '', genres: [], year: 0, title: '' }));
 
   const upstreamRequests = [
-    fetchJsonWithTimeout(buildTorrentioUrl(type, cleanId, parsedConfig, hasDebrid), {
+    fetchJsonWithTimeout(buildTorrentioUrl(queryType, cleanId, parsedConfig, hasDebrid), {
       timeoutMs: timeoutBudget,
       simulateTimeout,
     }).then((d) => ({
@@ -1987,23 +2003,31 @@ async function handleStreamRequest({
         `https://cometfortheweebs.midnightignite.me/${cometCfg}/stream/${encodedType}/${encodedId}.json`,
         { timeoutMs: timeoutBudget, simulateTimeout }
       ).then((d) => ({ provider: 'Comet Midnight RD+', data: d })),
-      fetchJsonWithTimeout(buildMeteorUrl(type, cleanId, parsedConfig), {
-        timeoutMs: timeoutBudget,
-        simulateTimeout,
-      }).then((d) => ({ provider: 'Meteor RD+', data: d })),
-      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig, false), {
+      fetchJsonWithTimeout(buildStremThruTorzUrl(queryType, cleanId, parsedConfig, false), {
         timeoutMs: Math.min(timeoutBudget, 3500),
         simulateTimeout,
-      }).then((d) => ({ provider: 'StremThru Torz RD+', data: d })),
-      fetchJsonWithTimeout(buildSootioUrl(type, cleanId, parsedConfig), {
-        timeoutMs: Math.min(timeoutBudget, 3500),
-        simulateTimeout,
-      }).then((d) => ({ provider: 'Sootio RD+', data: d })),
-      fetchJsonWithTimeout(buildTorrentsDbUrl(type, cleanId, parsedConfig), {
-        timeoutMs: Math.min(timeoutBudget, 3500),
-        simulateTimeout,
-      }).then((d) => ({ provider: 'TorrentsDB RD+', data: d }))
+      }).then((d) => ({ provider: 'StremThru Torz RD+', data: d }))
     );
+    if (!isKitsuId) {
+      upstreamRequests.push(
+        fetchJsonWithTimeout(buildMeteorUrl(queryType, cleanId, parsedConfig), {
+          timeoutMs: timeoutBudget,
+          simulateTimeout,
+        }).then((d) => ({ provider: 'Meteor RD+', data: d })),
+        fetchJsonWithTimeout(buildSootioUrl(queryType, cleanId, parsedConfig), {
+          timeoutMs: Math.min(timeoutBudget, 3500),
+          simulateTimeout,
+        }).then((d) => ({ provider: 'Sootio RD+', data: d })),
+        fetchJsonWithTimeout(buildTorrentsDbUrl(queryType, cleanId, parsedConfig), {
+          timeoutMs: Math.min(timeoutBudget, 3500),
+          simulateTimeout,
+        }).then((d) => ({ provider: 'TorrentsDB RD+', data: d })),
+        fetchJsonWithTimeout(buildPeerflixUrl(queryType, cleanId, parsedConfig), {
+          timeoutMs: Math.min(timeoutBudget, 3500),
+          simulateTimeout,
+        }).then((d) => ({ provider: 'Peerflix RD+', data: d }))
+      );
+    }
   } else {
     const aioUrl = `${PREBUILT_BESTPLAY_SAFE_P2P_BASE}/stream/${encodedType}/${encodedId}.json`;
     upstreamRequests.push(
@@ -2064,7 +2088,7 @@ async function handleStreamRequest({
 
   // Tier 1: Pure Original-Audio (country-aware!), zero foreign dubs/multi packs, zero hardcoded subs, <= maxSizeGb
   let filtered = filterAndRankStreams(mergedRawStreams, {
-    type,
+    type: queryType,
     hasDebrid,
     maxSizeGb: parsedConfig.maxSizeGb,
     maxResults: poolLimit,
@@ -2078,7 +2102,7 @@ async function handleStreamRequest({
   // Tier 2: Allow hardcoded subs OR multi-audio with Original track ONLY if Tier 1 had zero results
   if (filtered.streams.length === 0 && mergedRawStreams.length > 0) {
     filtered = filterAndRankStreams(mergedRawStreams, {
-      type,
+      type: queryType,
       hasDebrid,
       maxSizeGb: Math.max(parsedConfig.maxSizeGb, 60),
       maxResults: poolLimit,
@@ -2093,7 +2117,7 @@ async function handleStreamRequest({
   // Tier 3: Zero-Empty Universal Fallback — never return empty if ANY playable RD+ stream exists
   if (filtered.streams.length === 0 && mergedRawStreams.length > 0) {
     filtered = filterAndRankStreams(mergedRawStreams, {
-      type,
+      type: queryType,
       hasDebrid,
       maxSizeGb: 120,
       maxResults: poolLimit,
@@ -2110,7 +2134,7 @@ async function handleStreamRequest({
   let isDeepRescue = false;
   if (hasDebrid && !simulateTimeout && filtered.streams.length === 0 && mergedRawStreams.length > 0) {
     const instantCloud = filterAndRankStreams(mergedRawStreams, {
-      type,
+      type: queryType,
       hasDebrid: true,
       maxSizeGb: 120,
       maxResults: poolLimit,
@@ -2133,7 +2157,7 @@ async function handleStreamRequest({
     const rescueTimeout = 2800;
     const cometAllCfg = buildCometConfigBase64(parsedConfig, false);
     const rescueResponses = await Promise.all([
-      fetchJsonWithTimeout(buildTorrentioUrl(type, cleanId, parsedConfig, true, true), {
+      fetchJsonWithTimeout(buildTorrentioUrl(queryType, cleanId, parsedConfig, true, true), {
         timeoutMs: rescueTimeout,
       }).then((d) => ({ provider: 'Torrentio RD', data: d })),
       fetchJsonWithTimeout(
