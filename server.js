@@ -297,10 +297,13 @@ async function fetchJsonWithTimeout(
       return null;
     }
 
-    const raw = await requestTextNative(url, {
-      signal: controller.signal,
-      headers,
-    });
+    const raw = await Promise.race([
+      requestTextNative(url, {
+        signal: controller.signal,
+        headers,
+      }),
+      new Promise((resolve) => setTimeout(() => resolve(null), effectiveTimeout + 150)),
+    ]);
     if (!raw) return null;
     try {
       return JSON.parse(raw);
@@ -1090,7 +1093,7 @@ const GENERIC_DUB_OR_MULTI_PATTERN =
 const EXPLICIT_ORIGINAL_AUDIO_PATTERN =
   /(?<![a-z0-9])(eng|english|original|hebrew|heb|turk|turkish|tur|greek|ell|swedish|danish|norwegian|french|italian|spanish|german)(?![a-z0-9])|🇬🇧|🇺🇸|🇮🇱|🇹🇷|🇬🇷|🇫🇷|🇮🇹|🇪🇸|🇩🇪|🇸🇪|🇩🇰|🇳🇴/i;
 
-const INFO_OR_DONATION_CARD_PATTERN = /(no\s+results\s+were\s+found|meteor\s*-\s*(?:no\s*results|nothing\s+cached)|donate\s+to\s+meteor|none\s+are\s+cached\s+on\s+your\s+debrid|not\s+cached\s+yet)/i;
+const INFO_OR_DONATION_CARD_PATTERN = /(no\s+results\s+were\s+found|no\s+releases\s+were\s+found|meteor\s*-\s*(?:no\s*results|nothing\s+cached)|donate\s+to\s+meteor|none\s+are\s+cached\s+on\s+your\s+debrid|not\s+cached\s+yet)/i;
 
 function detectNativeLangCodesFromCountry(countryStr) {
   const c = String(countryStr || '').toLowerCase();
@@ -1198,19 +1201,22 @@ function detectAudioInfo(text) {
   const hasAac = /(?<![a-z0-9])aac(?![a-z0-9])/i.test(text);
   const hasOpus = /(?<![a-z0-9])opus(?![a-z0-9])/i.test(text);
 
-  // DD+ Atmos plays natively on EVERY TV/Soundbar/Stremio player with zero silence; TrueHD Atmos also top-tier!
-  if (hasAtmos && hasDdp) return { label: 'Dolby Atmos (DD+)', shortTag: 'Atmos', score: 1650, isAtmos: true };
-  if (hasAtmos && hasTrueHd) return { label: 'Dolby Atmos (TrueHD)', shortTag: 'Atmos', score: 1550, isAtmos: true };
-  if (hasAtmos) return { label: 'Dolby Atmos', shortTag: 'Atmos', score: 1450, isAtmos: true };
-  if (hasTrueHd) return { label: 'TrueHD 7.1', shortTag: 'TrueHD', score: 900, isAtmos: false };
-  if (hasDtsX) return { label: 'DTS:X', shortTag: 'DTS:X', score: 880, isAtmos: false };
-  if (hasDtsHd) return { label: 'DTS-HD MA', shortTag: 'DTS-HD', score: 820, isAtmos: false };
-  if (hasDdp) return { label: 'DD+ 5.1', shortTag: 'DD+', score: 620, isAtmos: false };
-  if (hasDts) return { label: 'DTS 5.1', shortTag: 'DTS', score: 440, isAtmos: false };
-  if (hasAc3) return { label: 'DD 5.1', shortTag: 'DD 5.1', score: 380, isAtmos: false };
-  if (hasAac) return { label: 'AAC', shortTag: 'AAC', score: 260, isAtmos: false };
-  if (hasOpus) return { label: 'OPUS', shortTag: 'OPUS', score: 200, isAtmos: false };
-  return { label: 'Original Audio', shortTag: '', score: 100, isAtmos: false };
+  const isEonSafe = !hasDtsX && !hasDtsHd && !hasTrueHd && !hasDts;
+
+  // EON TV Box / Android TV ExoPlayer plays DD+ Atmos, DD+ 5.1, AC3, AAC natively with ZERO AudioTrack crashes,
+  // whereas DTS:X / DTS-HD MA / TrueHD 7.1 trigger MediaCodecAudioRenderer AudioTrack init failed!
+  if (hasAtmos && hasDdp) return { label: 'Dolby Atmos (DD+)', shortTag: 'Atmos', score: 1900, isAtmos: true, isEonSafe: true };
+  if (hasAtmos && !hasTrueHd) return { label: 'Dolby Atmos', shortTag: 'Atmos', score: 1550, isAtmos: true, isEonSafe };
+  if (hasDdp) return { label: 'DD+ 5.1', shortTag: 'DD+', score: 1250, isAtmos: false, isEonSafe };
+  if (hasAc3) return { label: 'DD 5.1', shortTag: 'DD 5.1', score: 1050, isAtmos: false, isEonSafe };
+  if (hasAtmos && hasTrueHd) return { label: 'Dolby Atmos (TrueHD)', shortTag: 'Atmos', score: 950, isAtmos: true, isEonSafe: false };
+  if (hasAac) return { label: 'AAC', shortTag: 'AAC', score: 780, isAtmos: false, isEonSafe };
+  if (hasTrueHd) return { label: 'TrueHD 7.1', shortTag: 'TrueHD', score: 550, isAtmos: false, isEonSafe: false };
+  if (hasDtsX) return { label: 'DTS:X', shortTag: 'DTS:X', score: 500, isAtmos: false, isEonSafe: false };
+  if (hasDtsHd) return { label: 'DTS-HD MA', shortTag: 'DTS-HD', score: 480, isAtmos: false, isEonSafe: false };
+  if (hasDts) return { label: 'DTS 5.1', shortTag: 'DTS', score: 450, isAtmos: false, isEonSafe: false };
+  if (hasOpus) return { label: 'OPUS', shortTag: 'OPUS', score: 350, isAtmos: false, isEonSafe };
+  return { label: 'Original Audio', shortTag: '', score: 400, isAtmos: false, isEonSafe };
 }
 
 function scoreBitrateQuality(sizeGb, mediaType, resolution, isMicroCompressed) {
@@ -1290,7 +1296,7 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
     debridProvider: envConfig.debridProvider || 'realdebrid',
     apiKey: envConfig.debridApiKey || '',
     maxSizeGb: envConfig.maxStreamSizeGb || 40,
-    maxResults: envConfig.maxStreamResults || 1,
+    maxResults: envConfig.maxStreamResults || 2,
     maxRes: '4k',
     kidsOnly: false,
   };
@@ -1349,7 +1355,7 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
     } else if (cleanKey === 'limit' || cleanKey === 'maxresults') {
       const lim = Number.parseInt(cleanVal, 10);
       if (Number.isFinite(lim) && lim >= 1 && lim <= 10) {
-        parsed.maxResults = defaults.maxResults === 1 ? 1 : lim;
+        parsed.maxResults = Math.max(lim, defaults.maxResults);
       }
     }
   }
@@ -1502,7 +1508,9 @@ function filterAndRankStreams(
       continue;
     }
 
-    const isUncachedDebrid = UNCACHED_DEBRID_PATTERN.test(inspectText);
+    const isTorzUncached =
+      /stremthru\s*torz/i.test(String(s._sourceProvider || '')) && !/⚡/.test(String(s.name || ''));
+    const isUncachedDebrid = UNCACHED_DEBRID_PATTERN.test(inspectText) || isTorzUncached;
     if (hasDebrid && !allowUncachedDebrid && isUncachedDebrid) {
       recordReject('uncached_debrid');
       continue;
@@ -1694,6 +1702,7 @@ function filterAndRankStreams(
         videoCodec,
         audioCodec: audioInfo.label,
         isAtmos: audioInfo.isAtmos,
+        isEonSafe: audioInfo.isEonSafe,
         hdr: hdrInfo.label,
         sourceQuality: sourceQuality.label,
         sizeGb,
@@ -1708,7 +1717,51 @@ function filterAndRankStreams(
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  const selected = candidates.slice(0, Math.max(1, maxResults));
+
+  // Smart diverse selection: when maxResults >= 2, ensure slot #2 is a guaranteed EON TV Box Safe backup
+  // (DD+ / AC3 / AAC audio — NO DTS:X / DTS-HD / TrueHD, distinct file from slot #1!)
+  const normFile = (f) => String(f || '').replace(/^\[cloud\]\s*\/?/i, '').trim().toLowerCase();
+  const limit = Math.max(1, maxResults);
+  const selected = [];
+  if (candidates.length > 0) {
+    selected.push(candidates[0]);
+    const primaryFile = normFile(candidates[0].meta.displayFile);
+
+    if (limit >= 2 && candidates.length > 1) {
+      const eonBackup =
+        candidates.find(
+          (c, idx) =>
+            idx > 0 &&
+            c.meta.isEonSafe &&
+            normFile(c.meta.displayFile) !== primaryFile &&
+            (!candidates[0].meta.isEonSafe || c.meta.resolution !== candidates[0].meta.resolution || c.meta.videoCodec === 'H.264/AVC')
+        ) ||
+        candidates.find(
+          (c, idx) =>
+            idx > 0 &&
+            c.meta.isEonSafe &&
+            normFile(c.meta.displayFile) !== primaryFile
+        );
+
+      if (eonBackup) {
+        const badgeLine = String(eonBackup.stream.name || '').split('\n')[1] || `${eonBackup.meta.resolution} · Safe`;
+        selected.push({
+          ...eonBackup,
+          stream: {
+            ...eonBackup.stream,
+            name: `BestPlay EON Safe 🛡️\n${badgeLine}`,
+          },
+        });
+      }
+    }
+
+    for (const c of candidates) {
+      if (selected.length >= limit) break;
+      if (selected.some((x) => x.stream.url && c.stream.url && x.stream.url === c.stream.url)) continue;
+      if (selected.some((x) => normFile(x.meta.displayFile) === normFile(c.meta.displayFile))) continue;
+      selected.push(c);
+    }
+  }
 
   return {
     streams: selected.map((c) => c.stream),
@@ -1872,7 +1925,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v16:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v17:${hasDebrid ? parsedConfig.debridProvider : 'p2p'}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1886,29 +1939,32 @@ async function handleStreamRequest({
     }
   }
 
-  const timeoutBudget = Math.max(4500, Math.min(Number(httpTimeoutMs) || 5500, 6000));
+  const timeoutBudget = Math.max(3000, Math.min(Number(httpTimeoutMs) || 3600, 3800));
   const encodedType = encodeURIComponent(type);
   const encodedId = encodeURIComponent(cleanId);
   const imdbRoot = cleanId.split(':')[0];
 
-  // Fetch Cinemeta country & genres in parallel (50ms, cached 24h) for country-aware audio & Kids-Safe enforcement!
-  const metaInfoCacheKey = `meta_info:${type}:${imdbRoot}`;
+  // Fetch Cinemeta country, genres & release year in parallel (50ms, cached 24h)
+  const metaInfoCacheKey = `meta_info_v3:${type}:${imdbRoot}`;
   const cachedMetaInfo = cache ? cache.get(metaInfoCacheKey) : undefined;
   const metaInfoPromise =
     cachedMetaInfo !== undefined || simulateTimeout
-      ? Promise.resolve(cachedMetaInfo || { country: '', genres: [] })
+      ? Promise.resolve(cachedMetaInfo || { country: '', genres: [], year: 0, title: '' })
       : fetchJsonWithTimeout(`https://v3-cinemeta.strem.io/meta/${encodedType}/${encodeURIComponent(imdbRoot)}.json`, {
-          timeoutMs: 2200,
+          timeoutMs: 2000,
         })
           .then((d) => {
+            const yearMatch = String(d?.meta?.releaseInfo || d?.meta?.year || '').match(/\b(19\d{2}|20\d{2})\b/);
             const info = {
               country: String(d?.meta?.country || ''),
               genres: Array.isArray(d?.meta?.genres) ? d.meta.genres.map((g) => String(g).toLowerCase()) : [],
+              year: yearMatch ? Number.parseInt(yearMatch[1], 10) : 0,
+              title: String(d?.meta?.name || ''),
             };
             if (cache) cache.set(metaInfoCacheKey, info, 24 * 60 * 60 * 1000);
             return info;
           })
-          .catch(() => ({ country: '', genres: [] }));
+          .catch(() => ({ country: '', genres: [], year: 0, title: '' }));
 
   const upstreamRequests = [
     fetchJsonWithTimeout(buildTorrentioUrl(type, cleanId, parsedConfig, hasDebrid), {
@@ -1935,16 +1991,16 @@ async function handleStreamRequest({
         timeoutMs: timeoutBudget,
         simulateTimeout,
       }).then((d) => ({ provider: 'Meteor RD+', data: d })),
-      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig, true), {
-        timeoutMs: Math.min(timeoutBudget, 4500),
+      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig, false), {
+        timeoutMs: Math.min(timeoutBudget, 3500),
         simulateTimeout,
       }).then((d) => ({ provider: 'StremThru Torz RD+', data: d })),
       fetchJsonWithTimeout(buildSootioUrl(type, cleanId, parsedConfig), {
-        timeoutMs: Math.min(timeoutBudget, 4500),
+        timeoutMs: Math.min(timeoutBudget, 3500),
         simulateTimeout,
       }).then((d) => ({ provider: 'Sootio RD+', data: d })),
       fetchJsonWithTimeout(buildTorrentsDbUrl(type, cleanId, parsedConfig), {
-        timeoutMs: Math.min(timeoutBudget, 4500),
+        timeoutMs: Math.min(timeoutBudget, 3500),
         simulateTimeout,
       }).then((d) => ({ provider: 'TorrentsDB RD+', data: d }))
     );
@@ -1973,18 +2029,38 @@ async function handleStreamRequest({
     }
   }
   const nativeLangs = detectNativeLangCodesFromCountry(metaInfo?.country || '');
+  const expectedMovieYear = type === 'movie' && metaInfo?.year ? metaInfo.year : 0;
+  const expectedTitleTokens =
+    type === 'movie' && metaInfo?.title
+      ? String(metaInfo.title)
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((w) => w.length >= 4 && !/^(with|from|that|this|into|part|movie)$/.test(w))
+      : [];
   const mergedRawStreams = [];
   for (const resp of responses) {
     const arr = Array.isArray(resp.data?.streams) ? resp.data.streams : [];
     for (const s of arr) {
       if (s && typeof s === 'object') {
+        // Guard against Sootio fuzzy cloud false-matches returning wrong movies/years (e.g. Christmas Quest 2024 for Christmas Carols 2025)
+        if (/sootio/i.test(resp.provider) && type === 'movie') {
+          const txt = `${s.title || ''} ${s.description || ''} ${s.behaviorHints?.filename || ''}`.toLowerCase();
+          if (expectedMovieYear) {
+            const ym = txt.match(/\b(19\d{2}|20\d{2})\b/);
+            if (ym && Math.abs(Number.parseInt(ym[1], 10) - expectedMovieYear) > 1) continue;
+          }
+          if (expectedTitleTokens.length > 0 && !expectedTitleTokens.every((tok) => txt.includes(tok))) {
+            continue;
+          }
+        }
         mergedRawStreams.push({ ...s, _sourceProvider: resp.provider });
       }
     }
   }
 
-  const desiredCount = Math.max(1, parsedConfig.maxResults || 1);
-  const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 6) : desiredCount;
+  const desiredCount = Math.max(2, parsedConfig.maxResults || 2);
+  const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 8) : desiredCount;
 
   // Tier 1: Pure Original-Audio (country-aware!), zero foreign dubs/multi packs, zero hardcoded subs, <= maxSizeGb
   let filtered = filterAndRankStreams(mergedRawStreams, {
@@ -2029,16 +2105,34 @@ async function handleStreamRequest({
     });
   }
 
-  // Stage 2: 100% Pure Real-Debrid Cloud Rescue (ZERO third-party HTTP scrapers, ZERO P2P!)
-  // Fires ONLY when Stage 1 cached RD+ returned 0 streams (e.g. rare European series like Les aventurières)!
+  // Tier 4 (Instant Stage-1 Uncached RD Cloud Rescue): if Stage 1 already returned uncached StremThru Torz RD streams
+  // (like Les aventurières), use them immediately with ZERO extra HTTP round-trip!
   let isDeepRescue = false;
+  if (hasDebrid && !simulateTimeout && filtered.streams.length === 0 && mergedRawStreams.length > 0) {
+    const instantCloud = filterAndRankStreams(mergedRawStreams, {
+      type,
+      hasDebrid: true,
+      maxSizeGb: 120,
+      maxResults: poolLimit,
+      maxRes: '4k',
+      nativeLangs,
+      allowHardcodedSubFallback: true,
+      allowMultiAudioFallback: true,
+      allowRelaxedFallback: true,
+      allowUncachedDebrid: true,
+    });
+    if (instantCloud.streams.length > 0) {
+      filtered = instantCloud;
+      isDeepRescue = true;
+    }
+  }
+
+  // Stage 2: 100% Pure Real-Debrid Cloud Rescue (ZERO third-party HTTP scrapers, ZERO P2P!)
+  // Fires ONLY if even Stage-1 StremThru Torz had 0 streams!
   if (hasDebrid && !simulateTimeout && filtered.streams.length === 0) {
-    const rescueTimeout = 4500;
+    const rescueTimeout = 2800;
     const cometAllCfg = buildCometConfigBase64(parsedConfig, false);
     const rescueResponses = await Promise.all([
-      fetchJsonWithTimeout(buildStremThruTorzUrl(type, cleanId, parsedConfig, false), {
-        timeoutMs: rescueTimeout,
-      }).then((d) => ({ provider: 'StremThru Torz RD', data: d })),
       fetchJsonWithTimeout(buildTorrentioUrl(type, cleanId, parsedConfig, true, true), {
         timeoutMs: rescueTimeout,
       }).then((d) => ({ provider: 'Torrentio RD', data: d })),
@@ -2163,7 +2257,7 @@ async function handleStreamRequest({
       };
     };
 
-    const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, 4));
+    const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, 6));
     const results = await Promise.all(
       batch.map((cand, idx) => verifySingleCandidate(cand, filtered.selectedMeta[idx] || {}))
     );
