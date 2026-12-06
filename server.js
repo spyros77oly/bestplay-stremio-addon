@@ -619,12 +619,82 @@ function buildCatalogMap() {
         { name: 'skip', isRequired: false },
       ],
     },
+    bestplay_netflix_movies: {
+      type: 'movie',
+      id: 'bestplay_netflix_movies',
+      name: '🔴 BestPlay · Netflix Ταινίες',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_netflix_series: {
+      type: 'series',
+      id: 'bestplay_netflix_series',
+      name: '🔴 BestPlay · Netflix Σειρές',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_hbomax_movies: {
+      type: 'movie',
+      id: 'bestplay_hbomax_movies',
+      name: '🟣 BestPlay · HBO Max Ταινίες',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_hbomax_series: {
+      type: 'series',
+      id: 'bestplay_hbomax_series',
+      name: '🟣 BestPlay · HBO Max Σειρές',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_disney_movies: {
+      type: 'movie',
+      id: 'bestplay_disney_movies',
+      name: '🏰 BestPlay · Disney+ Ταινίες',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_disney_series: {
+      type: 'series',
+      id: 'bestplay_disney_series',
+      name: '🏰 BestPlay · Disney+ Σειρές',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_apple_movies: {
+      type: 'movie',
+      id: 'bestplay_apple_movies',
+      name: ' BestPlay · Apple TV+ Ταινίες',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_apple_series: {
+      type: 'series',
+      id: 'bestplay_apple_series',
+      name: ' BestPlay · Apple TV+ Σειρές',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_prime_movies: {
+      type: 'movie',
+      id: 'bestplay_prime_movies',
+      name: '🔵 BestPlay · Prime Video Ταινίες',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
+    bestplay_prime_series: {
+      type: 'series',
+      id: 'bestplay_prime_series',
+      name: '🔵 BestPlay · Prime Video Σειρές',
+      extra: [{ name: 'skip', isRequired: false }],
+    },
   };
 }
 
 const DEFAULT_CATALOG_ORDER = [
   'bestplay_movies',
   'bestplay_series',
+  'bestplay_netflix_movies',
+  'bestplay_netflix_series',
+  'bestplay_hbomax_movies',
+  'bestplay_hbomax_series',
+  'bestplay_disney_movies',
+  'bestplay_disney_series',
+  'bestplay_apple_movies',
+  'bestplay_apple_series',
+  'bestplay_prime_movies',
+  'bestplay_prime_series',
   'bestplay_imdb_movies',
   'bestplay_imdb_series',
   'bestplay_euro_series',
@@ -728,6 +798,11 @@ const VALID_CATALOGS = {
     'bestplay_imdb_movies',
     'bestplay_euro_movies',
     'bestplay_kids_movies',
+    'bestplay_netflix_movies',
+    'bestplay_hbomax_movies',
+    'bestplay_disney_movies',
+    'bestplay_apple_movies',
+    'bestplay_prime_movies',
     'top',
   ]),
   series: new Set([
@@ -735,8 +810,26 @@ const VALID_CATALOGS = {
     'bestplay_imdb_series',
     'bestplay_euro_series',
     'bestplay_kids_series',
+    'bestplay_netflix_series',
+    'bestplay_hbomax_series',
+    'bestplay_disney_series',
+    'bestplay_apple_series',
+    'bestplay_prime_series',
     'top',
   ]),
+};
+
+const STREAMING_PLATFORM_MAP = {
+  bestplay_netflix_movies: 'nfx',
+  bestplay_netflix_series: 'nfx',
+  bestplay_hbomax_movies: 'hbm',
+  bestplay_hbomax_series: 'hbm',
+  bestplay_disney_movies: 'dnp',
+  bestplay_disney_series: 'dnp',
+  bestplay_apple_movies: 'atp',
+  bestplay_apple_series: 'atp',
+  bestplay_prime_movies: 'amp',
+  bestplay_prime_series: 'amp',
 };
 
 const KIDS_UNSAFE_GENRES = new Set(['horror', 'thriller', 'crime', 'adult', 'erotic', 'war']);
@@ -912,6 +1005,10 @@ async function handleCatalogRequest({
 
   if (parsedExtra.search) {
     upstreamUrl = `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(parsedExtra.search)}.json`;
+  } else if (STREAMING_PLATFORM_MAP[id]) {
+    const platId = STREAMING_PLATFORM_MAP[id];
+    const skipSeg = parsedExtra.skip ? `/skip=${encodeURIComponent(parsedExtra.skip)}` : '';
+    upstreamUrl = `https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/catalog/${encodedType}/${platId}${skipSeg}.json`;
   } else if (id === 'bestplay_kids_movies' || id === 'bestplay_kids_series') {
     const safeGenre = parsedExtra.genre && KIDS_UNSAFE_GENRES.has(parsedExtra.genre.toLowerCase())
       ? 'Family'
