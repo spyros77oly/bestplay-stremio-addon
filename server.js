@@ -879,6 +879,31 @@ const CURATED_EURO_MOVIES = [
   { id: 'tt20561198', name: 'The Promised Land (Bastarden)', year: '2023', rating: '7.7', region: 'Nordic', genres: ['Nordic', 'Drama', 'History'] },
 ];
 
+const GREEK_TO_LATIN_MAP = {
+  α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', θ: 'th',
+  ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ξ: 'x', ο: 'o', π: 'p',
+  ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',
+};
+
+function greekToGreeklish(input) {
+  const s = String(input || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (!/[α-ω]/.test(s)) return '';
+  return s
+    .replace(/ου/g, 'ou')
+    .replace(/αι/g, 'ai')
+    .replace(/ει/g, 'ei')
+    .replace(/οι/g, 'oi')
+    .replace(/μπ/g, 'b')
+    .replace(/ντ/g, 'd')
+    .replace(/γκ/g, 'g')
+    .replace(/[α-ως]/g, (ch) => GREEK_TO_LATIN_MAP[ch] || ch)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function parseExtraParams(extraStr) {
   const result = {};
   if (!extraStr || typeof extraStr !== 'string') return result;
@@ -1004,7 +1029,32 @@ async function handleCatalogRequest({
   let upstreamUrl = '';
 
   if (parsedExtra.search) {
-    upstreamUrl = `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(parsedExtra.search)}.json`;
+    const rawSearch = String(parsedExtra.search).trim();
+    const greeklish = greekToGreeklish(rawSearch);
+    if (greeklish && greeklish !== rawSearch.toLowerCase()) {
+      const [r1, r2] = await Promise.all([
+        fetchJsonWithTimeout(
+          `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(rawSearch)}.json`,
+          { timeoutMs: timeout }
+        ),
+        fetchJsonWithTimeout(
+          `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(greeklish)}.json`,
+          { timeoutMs: timeout }
+        ),
+      ]);
+      const seen = new Set();
+      const merged = [];
+      for (const m of [...normalizeMetas(r1?.metas, type), ...normalizeMetas(r2?.metas, type)]) {
+        if (!seen.has(m.id)) {
+          seen.add(m.id);
+          merged.push(m);
+        }
+      }
+      const payload = { metas: merged };
+      if (cache && merged.length > 0) cache.set(cacheKey, payload, cacheTtlMs);
+      return { payload, cacheHit: false, cacheControl: getCacheControlHeader('catalog') };
+    }
+    upstreamUrl = `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(rawSearch)}.json`;
   } else if (STREAMING_PLATFORM_MAP[id]) {
     const platId = STREAMING_PLATFORM_MAP[id];
     const skipSeg = parsedExtra.skip ? `/skip=${encodeURIComponent(parsedExtra.skip)}` : '';
@@ -1539,6 +1589,33 @@ function extractDisplayFilename(streamObj) {
   return stripIcon(rawLines[0] || '') || 'BestPlay.Verified.Stream';
 }
 
+function parseSeasonEpisode(id) {
+  const m = String(id || '').match(/:(\d+):(\d+)$/);
+  if (!m) return null;
+  return { season: Number.parseInt(m[1], 10), episode: Number.parseInt(m[2], 10) };
+}
+
+function matchEpisodePattern(text, se) {
+  if (!se) return { exact: false, wrongEpisode: false };
+  const s = se.season;
+  const e = se.episode;
+  const s2 = String(s).padStart(2, '0');
+  const e2 = String(e).padStart(2, '0');
+  const exactRe = new RegExp(
+    `(?<![a-z0-9])(?:s0?${s}[\\s._-]*e0?${e}|${s}x0?${e}|s${s2}e${e2}|season[\\s._-]*${s}[\\s._-]*ep(?:isode)?[\\s._-]*${e})(?![0-9])`,
+    'i'
+  );
+  if (exactRe.test(text)) return { exact: true, wrongEpisode: false };
+  const otherEpRe = /(?<![a-z0-9])(?:s(\d{1,2})[\s._-]*e(\d{1,3})|(\d{1,2})x(\d{1,3}))(?![0-9])/i;
+  const om = text.match(otherEpRe);
+  if (om) {
+    const foundS = Number.parseInt(om[1] || om[3], 10);
+    const foundE = Number.parseInt(om[2] || om[4], 10);
+    if (foundS !== s || foundE !== e) return { exact: false, wrongEpisode: true };
+  }
+  return { exact: false, wrongEpisode: false };
+}
+
 /**
  * Strictly filters raw upstream Stremio streams and picks the #1 single best
  * instant zero-buffer 4K UHD Dolby Atmos / 1080p stream in 100% pure original language.
@@ -1552,6 +1629,7 @@ function filterAndRankStreams(
     maxResults = 1,
     maxRes = '4k',
     nativeLangs = null,
+    targetEpisode = null,
     allowHardcodedSubFallback = false,
     allowMultiAudioFallback = false,
     allowRelaxedFallback = false,
@@ -1707,10 +1785,16 @@ function filterAndRankStreams(
 
     const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
     const av1Penalty = videoCodec === 'AV1' ? -350 : 0;
+    const epMatch = matchEpisodePattern(inspectText, targetEpisode);
+    if (!allowRelaxedFallback && epMatch.wrongEpisode) {
+      recordReject('wrong_episode_mismatch');
+      continue;
+    }
 
     const score =
       (s.url ? 10000 : 0) +
       (isUncachedDebrid ? -1200 : 0) +
+      (epMatch.exact ? 350 : 0) +
       resolutionScore +
       audioInfo.score +
       hdrInfo.score +
@@ -2135,6 +2219,7 @@ async function handleStreamRequest({
 
   const desiredCount = Math.max(2, parsedConfig.maxResults || 2);
   const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 8) : desiredCount;
+  const targetEpisode = parseSeasonEpisode(cleanId);
 
   // Tier 1: Pure Original-Audio (country-aware!), zero foreign dubs/multi packs, zero hardcoded subs, <= maxSizeGb
   let filtered = filterAndRankStreams(mergedRawStreams, {
@@ -2144,6 +2229,7 @@ async function handleStreamRequest({
     maxResults: poolLimit,
     maxRes: parsedConfig.maxRes,
     nativeLangs,
+    targetEpisode,
     allowHardcodedSubFallback: false,
     allowMultiAudioFallback: false,
     allowRelaxedFallback: false,
@@ -3209,6 +3295,26 @@ function resolveOrigin(req, listenPort, envConfig) {
   return `http://localhost:${listenPort}`;
 }
 
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQ = 120;
+const rateLimitBuckets = new Map();
+
+function checkRateLimit(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  const rawIp = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0].trim() : '';
+  const ip = rawIp || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  let bucket = rateLimitBuckets.get(ip);
+  if (!bucket || now - bucket.start > RATE_LIMIT_WINDOW_MS) {
+    bucket = { start: now, count: 1 };
+    if (rateLimitBuckets.size > 2000) rateLimitBuckets.clear();
+    rateLimitBuckets.set(ip, bucket);
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= RATE_LIMIT_MAX_REQ;
+}
+
 function createRequestHandler({ listenPort, envConfig, cache }) {
   const cacheTtlMs = envConfig.cacheTtlSeconds * 1000;
   return async (req, res) => {
@@ -3253,6 +3359,16 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Content-Length', Buffer.byteLength(body, 'utf8'));
         res.end(body);
+        return;
+      }
+
+      if (!checkRateLimit(req)) {
+        sendJson(
+          res,
+          429,
+          { error: 'Too many requests — please slow down' },
+          { cacheControl: 'no-store' }
+        );
         return;
       }
 
@@ -3570,14 +3686,15 @@ export async function startAddonServer({ ports } = {}) {
     ? ports.filter((p) => Number(p) > 0)
     : Array.from(new Set([envConfig.port, envConfig.secondaryPort].filter((p) => Number.isFinite(p) && p > 0)));
 
+  const bindHost = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
   const servers = [];
   for (const port of targetPorts) {
     const server = http.createServer(createRequestHandler({ listenPort: port, envConfig, cache }));
     await new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(port, '0.0.0.0', () => {
+      server.listen(port, bindHost, () => {
         server.removeListener('error', reject);
-        console.log(`[BestPlay Addon] Zero-mock Stremio server listening on http://localhost:${port}`);
+        console.log(`[BestPlay Addon] Zero-mock Stremio server listening on http://${bindHost}:${port}`);
         servers.push(server);
         resolve();
       });
