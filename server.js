@@ -1369,7 +1369,7 @@ const STRICT_DEBRID_CDN_RE =
 // Country-aware dub filters: a language's tags/flags are ONLY treated as "foreign dubs"
 // when that language is NOT the movie/series's native production country (from Cinemeta)!
 const DEEP_RUSSIAN_DUB_RE =
-  /(?<![a-z0-9])(rus|russian|ru|mvo|dvo|avo|dub|dubbed|sub\.?rus|lostfilm|hdrezka|rezka|alexfilm|jaskier|newstudio|kubik|rudub|coldfilm|baibako|kerob|ideafilm|omskbird|ams|novafilm|tvshows|filiza|viruseproject|alisadirilis|ukr|ukrainian|rutor|rutracker|sweet[\s._-]*star)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇺🇦/i;
+  /(?<![a-z0-9])(rus|russian|ru|mvo|dvo|avo|dub|dubbed|sub\.?rus|lostfilm|hdrezka|rezka|alexfilm|jaskier|newstudio|kubik|rudub|coldfilm|baibako|kerob|ideafilm|omskbird|ams|novafilm|tvshows|filiza|viruseproject|alisadirilis|ultradox|kinozal|nnmclub|kravec|ukr|ukrainian|rutor|rutracker|sweet[\s._-]*star)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇺🇦/i;
 
 const UNTAGGED_RUSSIAN_EP_RE = /^0?\d+\s+[A-Za-z0-9\s._-]+\.(mkv|avi|mp4)$/i;
 const HAS_SCENE_OR_NATIVE_RE =
