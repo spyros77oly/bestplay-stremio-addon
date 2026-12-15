@@ -2605,8 +2605,10 @@ function buildRdCloudProgressStream(cand, progressPct = 0, statusLabel = 'downlo
 async function resolveOrAutoCacheRdCloud({
   cleanId,
   targetEpisode,
+  expectedTitles = [],
   apiKey,
   uncachedCandidates,
+  allRawStreams = [],
   rawByUrl,
   cache,
 }) {
@@ -2618,34 +2620,81 @@ async function resolveOrAutoCacheRdCloud({
   const torrents = await getRdTorrentsCached(apiKey, cache, false);
   maybeCleanupOldRdTorrents(apiKey, torrents);
 
-  // Pair each ranked uncached candidate with its 40-char hex hash
+  // Pair each ranked uncached candidate + fallback raw hashes matching same valid stream pool
   const pairs = [];
+  const seenPairHashes = new Set();
   for (const cand of uncachedCandidates) {
     const rawObj = cand.url ? rawByUrl.get(cand.url) : null;
     const hash = extractInfoHashFromAny(cand, rawObj);
-    if (hash) pairs.push({ cand, hash });
+    if (hash && !seenPairHashes.has(hash)) {
+      seenPairHashes.add(hash);
+      pairs.push({ cand, hash });
+    }
+  }
+  for (const rawObj of allRawStreams) {
+    const hash = extractInfoHashFromAny(rawObj, rawObj);
+    if (hash && !seenPairHashes.has(hash) && !DEEP_RUSSIAN_DUB_RE.test(`${rawObj.name || ''} ${rawObj.title || ''} ${rawObj.description || ''}`)) {
+      seenPairHashes.add(hash);
+      pairs.push({ cand: uncachedCandidates[0], hash });
+    }
   }
   if (pairs.length === 0) return null;
 
-  // 1. Check if any ranked candidate hash is already in the user's RD Cloud
+  // 1. Check if any candidate hash OR normalized title/episode already exists in the user's RD Cloud
   const byHash = new Map();
   for (const t of torrents) {
     if (t?.hash) byHash.set(String(t.hash).toLowerCase(), t);
   }
 
-  for (const { cand, hash } of pairs) {
-    const existing = byHash.get(hash);
-    if (!existing) continue;
+  const findExistingMatch = () => {
+    for (const { cand, hash } of pairs) {
+      const hit = byHash.get(hash);
+      if (hit && hit.status !== 'magnet_error' && hit.status !== 'error' && hit.status !== 'dead') {
+        return { existing: hit, cand };
+      }
+    }
+    if (expectedTitles.length > 0) {
+      for (const t of torrents) {
+        if (!t?.filename || t.status === 'magnet_error' || t.status === 'error' || t.status === 'dead') continue;
+        if (!fuzzyTitleMatches(t.filename, expectedTitles)) continue;
+        if (targetEpisode) {
+          const ep = matchEpisodePattern(t.filename, targetEpisode);
+          if (ep.wrongEpisode) continue;
+        }
+        return { existing: t, cand: pairs[0].cand };
+      }
+    }
+    return null;
+  };
 
+  const matchHit = findExistingMatch();
+  if (matchHit) {
+    const { existing, cand } = matchHit;
     if (existing.status === 'downloaded' && Array.isArray(existing.links) && existing.links.length > 0) {
-      const targetLink = existing.links[0];
+      let targetLink = existing.links[0];
+      if (targetEpisode && existing.links.length > 1 && existing.id) {
+        const infoRes = await rdRestRequest(`/torrents/info/${encodeURIComponent(existing.id)}`, apiKey, {
+          method: 'GET',
+          timeoutMs: 2500,
+        });
+        const selFiles = Array.isArray(infoRes?.data?.files)
+          ? infoRes.data.files.filter((f) => Number(f?.selected) === 1)
+          : [];
+        if (selFiles.length === existing.links.length) {
+          const epIdx = selFiles.findIndex((f) => {
+            const m = matchEpisodePattern(String(f?.path || ''), targetEpisode);
+            return m.exact && !m.wrongEpisode;
+          });
+          if (epIdx >= 0 && existing.links[epIdx]) targetLink = existing.links[epIdx];
+        }
+      }
       const unr = await rdRestRequest('/unrestrict/link', apiKey, {
         method: 'POST',
         body: `link=${encodeURIComponent(targetLink)}`,
         timeoutMs: 3500,
       });
       const dlUrl = String(unr?.data?.download || '').trim();
-      const fn = String(unr?.data?.filename || cand?.behaviorHints?.filename || '').trim();
+      const fn = String(unr?.data?.filename || cand?.behaviorHints?.filename || existing.filename || '').trim();
       if (STRICT_DEBRID_CDN_RE.test(dlUrl) && !BAD_RD_FILE_RE.test(fn)) {
         const readyName = String(cand.name || 'BestPlay [RD+] ⚡\n1080p')
           .replace(/BestPlay \[RD Cloud\] ⚡/i, 'BestPlay [RD+] ⚡');
@@ -2667,6 +2716,21 @@ async function resolveOrAutoCacheRdCloud({
       }
     }
 
+    if (existing.status === 'waiting_files_selection' && existing.id) {
+      const infoRes = await rdRestRequest(`/torrents/info/${encodeURIComponent(existing.id)}`, apiKey, {
+        method: 'GET',
+        timeoutMs: 3000,
+      });
+      const ids = pickVideoFileIds(infoRes?.data?.files, targetEpisode);
+      if (ids.length > 0) {
+        await rdRestRequest(`/torrents/selectFiles/${encodeURIComponent(existing.id)}`, apiKey, {
+          method: 'POST',
+          body: `files=${encodeURIComponent(ids.join(','))}`,
+          timeoutMs: 3000,
+        });
+      }
+    }
+
     if (
       existing.status === 'downloading' ||
       existing.status === 'queued' ||
@@ -2682,21 +2746,28 @@ async function resolveOrAutoCacheRdCloud({
     }
   }
 
+  // Filter out hashes already known to be magnet_error/dead on RD
+  const freshPairs = pairs.filter(({ hash }) => {
+    const prev = byHash.get(hash);
+    return !prev || (prev.status !== 'magnet_error' && prev.status !== 'error' && prev.status !== 'dead');
+  });
+  if (freshPairs.length === 0) return null;
+
   // 2. Enforce strict Anti-Ban & Rate-Limit Guardrails before calling addMagnet
   if (now < rdBackoffUntil) {
-    return { statusStream: buildRdCloudProgressStream(pairs[0].cand, 0, 'rate_limit_backoff'), action: 'backoff' };
+    return { statusStream: buildRdCloudProgressStream(freshPairs[0].cand, 0, 'rate_limit_backoff'), action: 'backoff' };
   }
   const lastAttempt = autoCacheItemCooldown.get(cleanId) || 0;
   if (now - lastAttempt < AUTO_CACHE_COOLDOWN_MS) {
-    return { statusStream: buildRdCloudProgressStream(pairs[0].cand, 0, 'cooldown_active'), action: 'cooldown' };
+    return { statusStream: buildRdCloudProgressStream(freshPairs[0].cand, 0, 'cooldown_active'), action: 'cooldown' };
   }
   autoCacheHourlyAdds = autoCacheHourlyAdds.filter((ts) => now - ts < 60 * 60 * 1000);
   if (autoCacheHourlyAdds.length >= AUTO_CACHE_MAX_PER_HOUR) {
-    return { statusStream: buildRdCloudProgressStream(pairs[0].cand, 0, 'hourly_cap_reached'), action: 'hourly_cap' };
+    return { statusStream: buildRdCloudProgressStream(freshPairs[0].cand, 0, 'hourly_cap_reached'), action: 'hourly_cap' };
   }
 
-  // 3. Queue ONLY the #1 highest-ranked native-audio candidate (max 1 addMagnet per request)
-  const top = pairs[0];
+  // 3. Queue ONLY the #1 highest-ranked fresh native-audio candidate (max 1 addMagnet per request)
+  const top = freshPairs[0];
   autoCacheItemCooldown.set(cleanId, now);
   if (autoCacheItemCooldown.size > 500) autoCacheItemCooldown.clear();
 
@@ -2714,28 +2785,44 @@ async function resolveOrAutoCacheRdCloud({
   autoCacheHourlyAdds.push(now);
   if (cache) cache.store?.delete?.('rd_torrents_list_v1');
 
-  const infoRes = await rdRestRequest(`/torrents/info/${encodeURIComponent(torrentId)}`, apiKey, {
-    method: 'GET',
-    timeoutMs: 3500,
-  });
-  const selectedIds = pickVideoFileIds(infoRes?.data?.files, targetEpisode);
-  if (selectedIds.length === 0) {
-    await rdRestRequest(`/torrents/delete/${encodeURIComponent(torrentId)}`, apiKey, {
-      method: 'DELETE',
-      timeoutMs: 2500,
-    }).catch(() => {});
-    return null;
+  // Briefly poll /torrents/info up to 2 times so RD finishes magnet_conversion before file selection
+  let infoData = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 750));
+    const infoRes = await rdRestRequest(`/torrents/info/${encodeURIComponent(torrentId)}`, apiKey, {
+      method: 'GET',
+      timeoutMs: 3000,
+    });
+    infoData = infoRes?.data || null;
+    if (Array.isArray(infoData?.files) && infoData.files.length > 0) break;
+    if (infoData?.status && infoData.status !== 'magnet_conversion') break;
   }
 
-  await rdRestRequest(`/torrents/selectFiles/${encodeURIComponent(torrentId)}`, apiKey, {
-    method: 'POST',
-    body: `files=${encodeURIComponent(selectedIds.join(','))}`,
-    timeoutMs: 3500,
-  });
+  if (Array.isArray(infoData?.files) && infoData.files.length > 0) {
+    const selectedIds = pickVideoFileIds(infoData.files, targetEpisode);
+    if (selectedIds.length === 0) {
+      await rdRestRequest(`/torrents/delete/${encodeURIComponent(torrentId)}`, apiKey, {
+        method: 'DELETE',
+        timeoutMs: 2500,
+      }).catch(() => {});
+      return null;
+    }
+    await rdRestRequest(`/torrents/selectFiles/${encodeURIComponent(torrentId)}`, apiKey, {
+      method: 'POST',
+      body: `files=${encodeURIComponent(selectedIds.join(','))}`,
+      timeoutMs: 3000,
+    });
+    return {
+      statusStream: buildRdCloudProgressStream(top.cand, infoData?.progress || 0, 'queued'),
+      action: 'auto_cached_new',
+      torrentId,
+    };
+  }
 
+  // Still converting magnet metadata in RD Cloud — keep torrent & report magnet_conversion progress
   return {
-    statusStream: buildRdCloudProgressStream(top.cand, 0, 'queued'),
-    action: 'auto_cached_new',
+    statusStream: buildRdCloudProgressStream(top.cand, 0, infoData?.status || 'magnet_conversion'),
+    action: 'auto_cached_converting',
     torrentId,
   };
 }
@@ -2882,7 +2969,7 @@ async function handleStreamRequest({
         { timeoutMs: timeoutBudget, simulateTimeout }
       ).then((d) => ({ provider: 'Comet Midnight RD+', data: d })),
       fetchJsonWithTimeout(buildStremThruTorzUrl(queryType, cleanId, parsedConfig, false), {
-        timeoutMs: Math.min(timeoutBudget, 3500),
+        timeoutMs: Math.min(Math.max(timeoutBudget, 4200), 4500),
         simulateTimeout,
       }).then((d) => ({ provider: 'StremThru Torz RD+', data: d }))
     );
@@ -3228,8 +3315,10 @@ async function handleStreamRequest({
         const cloudRes = await resolveOrAutoCacheRdCloud({
           cleanId,
           targetEpisode,
+          expectedTitles,
           apiKey: parsedConfig.apiKey,
           uncachedCandidates: uncachedPool.streams,
+          allRawStreams: mergedRawStreams,
           rawByUrl,
           cache,
         });
