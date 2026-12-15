@@ -1284,8 +1284,11 @@ const STRICT_DEBRID_CDN_RE =
 
 // Country-aware dub filters: a language's tags/flags are ONLY treated as "foreign dubs"
 // when that language is NOT the movie/series's native production country (from Cinemeta)!
+const DEEP_RUSSIAN_DUB_RE =
+  /(?<![a-z0-9])(rus|russian|ru|mvo|dvo|avo|dub|dubbed|sub\.?rus|lostfilm|hdrezka|rezka|alexfilm|jaskier|newstudio|kubik|rudub|coldfilm|baibako|kerob|ideafilm|omskbird|ams|novafilm|tvshows|filiza|viruseproject|ukr|ukrainian|rutor|sweet[\s._-]*star)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇺🇦/i;
+
 const LANG_DUB_PATTERNS = {
-  ru: /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|russian|rus[\s._-]*dub|rus)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺/i,
+  ru: DEEP_RUSSIAN_DUB_RE,
   es: /(?<![a-z0-9])(castellano|mejortorrent|descargas\d*|temporada|latino|esp|spa)(?![a-z0-9])|🇪🇸|🇲🇽/i,
   it: /(?<![a-z0-9])(ita|ita[\s._-]*eng|ita[\s._-]*ac3|sub[\s._-]*ita|dlmux|episodio|pir8)(?![a-z0-9])|🇮🇹/i,
   fr: /(?<![a-z0-9])(vff|vfq|truefrench|fre|fra)(?![a-z0-9])|🇫🇷/i,
@@ -1305,7 +1308,7 @@ const LANG_NATIVE_BOOST_PATTERNS = {
   de: /(?<![a-z0-9])(german|ger|deu)(?![a-z0-9])|🇩🇪/i,
   nordic: /(?<![a-z0-9])(nordic|swedish|danish|norwegian|finnish|swe|dan|nor)(?![a-z0-9])|🇸🇪|🇩🇰|🇳🇴|🇫🇮/i,
   tr: /(?<![a-z0-9])(turkish|turk|tur|tr)(?![a-z0-9])|🇹🇷/i,
-  he: /(?<![a-z0-9])(hebrew|heb)(?![a-z0-9])|🇮🇱/i,
+  he: /(?<![a-z0-9])(hebrew|heb|ara|arabic)(?![a-z0-9])|🇮🇱/i,
   el: /(?<![a-z0-9])(greek|ell|gre|gr)(?![a-z0-9])|🇬🇷/i,
   pl: /(?<![a-z0-9])(polish|pol)(?![a-z0-9])|🇵🇱/i,
   pt: /(?<![a-z0-9])(portuguese|por)(?![a-z0-9])|🇵🇹|🇧🇷/i,
@@ -1361,7 +1364,7 @@ function matchesNativeBoost(inspectText, nativeLangs) {
 // True unplayable trash: CAM/TS/SCR captures, 3D, 8K, raw disc ISOs/archives.
 // 4K UHD (2160p), HEVC/x265, 10-bit, Dolby Vision, HDR10/HDR10+, Dolby Atmos, TrueHD, DD+ Atmos, DTS-HD are ALL UNLOCKED!
 const HARD_UNPLAYABLE_PATTERN =
-  /(?<![a-z0-9])(h\.?266|vvc|4320p|8k|3d|cam|hdcam|camrip|ts|hdts|telesync|pdvd|telecine|tc|scr|screener|dvdscr|workprint|exyusubs|chs\.eng|trailer|teaser|featurette|making[\s._-]*of|behind[\s._-]*the[\s._-]*scenes|deleted[\s._-]*scenes|sample)(?![a-z0-9])|\.(iso|vob|rmvb|rar|zip|exe)(?=$|[\s\]\)])/i;
+  /(?<![a-z0-9])(h\.?266|vvc|4320p|8k|3d|cam|hdcam|camrip|ts|hdts|telesync|pdvd|telecine|tc|scr|screener|dvdscr|r5|360p|480p|576p|mpeg4|xvid|divx|workprint|exyusubs|chs\.eng|trailer|teaser|featurette|making[\s._-]*of|behind[\s._-]*the[\s._-]*scenes|deleted[\s._-]*scenes|sample)(?![a-z0-9])|\.(iso|vob|rmvb|rar|zip|exe)(?=$|[\s\]\)])/i;
 
 // Blocked in Tier-1: burned-in/hardcoded subtitles & Israeli broadcast UHDTV rips.
 const HARDCODED_SUBS_PATTERN =
@@ -1668,6 +1671,7 @@ async function fetchTmdbMetadata({ queryType, imdbRoot, tmdbRawId, tmdbApiKey, c
     const result = {
       tmdbId: tmdbNumericId,
       imdbId: resolvedImdbId,
+      originalLanguage: String(detail.original_language || '').toLowerCase(),
       year,
       countries,
       titles: Array.from(titles).slice(0, 15),
@@ -1812,7 +1816,7 @@ function detectResolution(text) {
   if (/(?<![a-z0-9])1440p(?![a-z0-9])/i.test(text)) return '1440p';
   if (/(?<![a-z0-9])1080p(?![a-z0-9])/i.test(text)) return '1080p';
   if (/(?<![a-z0-9])720p(?![a-z0-9])/i.test(text)) return '720p';
-  if (/(?<![a-z0-9])(480p|576p|dvdrip)(?![a-z0-9])/i.test(text)) return 'SD';
+  if (/(?<![a-z0-9])(360p|480p|576p|dvdrip|mpeg4|xvid|divx)(?![a-z0-9])/i.test(text)) return 'SD';
   return 'HD';
 }
 
@@ -1967,20 +1971,28 @@ function filterAndRankStreams(
       continue;
     }
 
-    // Tier-1: strictly reject foreign dubs (for OTHER languages) & multi-dubbed packs while ALLOWING native European/Turkish audio!
+    // Hard-drop Russian/Cyrillic dubs & Russian release groups across ALL tiers when title is not natively Russian
+    const isNativeRussian = Boolean(nativeLangs && nativeLangs.has('ru'));
+    if (!isNativeRussian && DEEP_RUSSIAN_DUB_RE.test(inspectText)) {
+      recordReject('blocked_russian_dub');
+      continue;
+    }
+
+    // Native-aware dub check: allow multi-audio muxes if they explicitly contain the native language track (e.g. HEB / 🇮🇱)
+    const isNativeMatch = matchesNativeBoost(inspectText, nativeLangs);
     const foreignDubHit = matchForeignDubForTitle(inspectText, nativeLangs);
     const genericMultiHit = GENERIC_DUB_OR_MULTI_PATTERN.test(inspectText);
     if (!allowMultiAudioFallback && !allowRelaxedFallback) {
-      if (foreignDubHit) {
+      if (foreignDubHit && !isNativeMatch) {
         recordReject(`blocked_dub_${foreignDubHit}`);
         continue;
       }
-      if (genericMultiHit) {
+      if (genericMultiHit && !isNativeMatch) {
         recordReject('blocked_multi_dub');
         continue;
       }
     } else if (!allowRelaxedFallback) {
-      if (foreignDubHit && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText)) {
+      if (foreignDubHit && !isNativeMatch && !EXPLICIT_ORIGINAL_AUDIO_PATTERN.test(inspectText)) {
         recordReject(`blocked_pure_dub_${foreignDubHit}`);
         continue;
       }
@@ -2007,6 +2019,11 @@ function filterAndRankStreams(
     }
 
     const displayFile = extractDisplayFilename(s);
+    const resolution = detectResolution(inspectText);
+    if (resolution === 'SD' || (/\.avi(?:\b|$)/i.test(displayFile) && resolution !== '1080p' && resolution !== '4K' && resolution !== '720p')) {
+      recordReject('blocked_low_res_sd');
+      continue;
+    }
     const dedupKey = s.url ? `url:${s.url}` : `file:${displayFile.toLowerCase()}`;
     if (seenKeys.has(dedupKey)) {
       recordReject('duplicate');
@@ -2014,7 +2031,6 @@ function filterAndRankStreams(
     }
     seenKeys.add(dedupKey);
 
-    const resolution = detectResolution(inspectText);
     if (!allowRelaxedFallback && maxRes === '1080p' && (resolution === '4K' || resolution === '1440p')) {
       recordReject('exceeds_profile_max_res');
       continue;
@@ -2035,27 +2051,26 @@ function filterAndRankStreams(
     const hasExplicitSeedCount =
       /(?:👤|👥)\s*\d+/.test(inspectText) || typeof s?.behaviorHints?.seeders === 'number';
     const isDeadP2p = !s.url && hasExplicitSeedCount && seeders === 0;
-    const hasForeignFlag = Boolean(foreignDubHit) || genericMultiHit;
-    const isNativeMatch = matchesNativeBoost(inspectText, nativeLangs);
+    const hasForeignFlag = !isNativeMatch && (Boolean(foreignDubHit) || genericMultiHit);
 
     const resolutionScore =
       type === 'movie'
         ? resolution === '4K'
-          ? 3400
+          ? 3600
           : resolution === '1440p'
-            ? 2200
+            ? 2400
             : resolution === '1080p'
-              ? 1800
+              ? 2100
               : resolution === '720p'
-                ? 850
-                : 250
+                ? 700
+                : 150
         : resolution === '4K'
-          ? 2500
+          ? 2900
           : resolution === '1080p'
-            ? 2000
+            ? 2400
             : resolution === '720p'
-              ? 1000
-              : 350;
+              ? 750
+              : 150;
 
     const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
     const av1Penalty = videoCodec === 'AV1' ? -350 : 0;
@@ -2065,7 +2080,7 @@ function filterAndRankStreams(
       continue;
     }
 
-    const isPlatformWebDl = /(?<![a-z0-9])(dsnp|nf|amzn|atvp|hmax|web-?dl)(?![a-z0-9])/i.test(inspectText);
+    const isPlatformWebDl = /(?<![a-z0-9])(dsnp|nf|nfrip|amzn|atvp|hmax|web-?dl|webmux|bluray|blu-ray)(?![a-z0-9])/i.test(inspectText);
     const isGreekReleaseTag = /(?<![a-z0-9])(greek|ell|gre|gr[\s._-]*sub|greek[\s._-]*sub|subbed)(?![a-z0-9])|🇬🇷/i.test(inspectText);
 
     const score =
@@ -2078,9 +2093,9 @@ function filterAndRankStreams(
       bitrateScore +
       sourceQuality.score +
       av1Penalty +
-      (isPlatformWebDl ? 120 : 0) +
+      (isPlatformWebDl ? 220 : 0) +
       (isGreekReleaseTag ? 180 : 0) +
-      (isNativeMatch ? 550 : 0) +
+      (isNativeMatch ? 750 : 0) +
       (hasForeignFlag ? -1500 : 400) +
       (isTorrentioDirect ? 140 : isCometDirect ? 110 : isMeteorDirect ? 80 : 0) +
       (isDeadP2p ? -3000 : 0) +
@@ -2150,27 +2165,36 @@ function filterAndRankStreams(
     });
   }
 
-  candidates.sort((a, b) => b.score - a.score);
+  const hasHighDef = candidates.some(
+    (c) => c.meta.resolution === '4K' || c.meta.resolution === '1440p' || c.meta.resolution === '1080p'
+  );
+  const poolCandidates = hasHighDef
+    ? candidates.filter(
+        (c) => c.meta.resolution === '4K' || c.meta.resolution === '1440p' || c.meta.resolution === '1080p'
+      )
+    : candidates;
+
+  poolCandidates.sort((a, b) => b.score - a.score);
 
   // Smart diverse selection: when maxResults >= 2, ensure slot #2 is a guaranteed EON TV Box Safe backup
   // (DD+ / AC3 / AAC audio — NO DTS:X / DTS-HD / TrueHD, distinct file from slot #1!)
   const normFile = (f) => String(f || '').replace(/^\[cloud\]\s*\/?/i, '').trim().toLowerCase();
   const limit = Math.max(1, maxResults);
   const selected = [];
-  if (candidates.length > 0) {
-    selected.push(candidates[0]);
-    const primaryFile = normFile(candidates[0].meta.displayFile);
+  if (poolCandidates.length > 0) {
+    selected.push(poolCandidates[0]);
+    const primaryFile = normFile(poolCandidates[0].meta.displayFile);
 
-    if (limit >= 2 && candidates.length > 1) {
+    if (limit >= 2 && poolCandidates.length > 1) {
       const eonBackup =
-        candidates.find(
+        poolCandidates.find(
           (c, idx) =>
             idx > 0 &&
             c.meta.isEonSafe &&
             normFile(c.meta.displayFile) !== primaryFile &&
-            (!candidates[0].meta.isEonSafe || c.meta.resolution !== candidates[0].meta.resolution || c.meta.videoCodec === 'H.264/AVC')
+            (!poolCandidates[0].meta.isEonSafe || c.meta.resolution !== poolCandidates[0].meta.resolution || c.meta.videoCodec === 'H.264/AVC')
         ) ||
-        candidates.find(
+        poolCandidates.find(
           (c, idx) =>
             idx > 0 &&
             c.meta.isEonSafe &&
@@ -2189,7 +2213,7 @@ function filterAndRankStreams(
       }
     }
 
-    for (const c of candidates) {
+    for (const c of poolCandidates) {
       if (selected.length >= limit) break;
       if (selected.some((x) => x.stream.url && c.stream.url && x.stream.url === c.stream.url)) continue;
       if (selected.some((x) => normFile(x.meta.displayFile) === normFile(c.meta.displayFile))) continue;
@@ -2202,9 +2226,9 @@ function filterAndRankStreams(
     selectedMeta: selected.map((c) => c.meta),
     stats: {
       totalRaw: rawStreams.length,
-      totalRejected: rawStreams.length - candidates.length,
+      totalRejected: rawStreams.length - poolCandidates.length,
       totalAccepted: selected.length,
-      totalSafePool: candidates.length,
+      totalSafePool: poolCandidates.length,
       rejectedReasons,
     },
   };
@@ -2503,6 +2527,7 @@ async function handleStreamRequest({
   }
   const combinedCountries = [metaInfo?.country || '', tmdbMeta?.countries || ''].filter(Boolean).join(', ');
   const nativeLangs = detectNativeLangCodesFromCountry(combinedCountries);
+  if (tmdbMeta?.originalLanguage === 'ru') nativeLangs.add('ru');
   const expectedMovieYear = type === 'movie' ? (metaInfo?.year || tmdbMeta?.year || 0) : 0;
   const expectedTitles = Array.from(
     new Set([metaInfo?.title || '', ...(tmdbMeta?.titles || [])].filter(Boolean))
