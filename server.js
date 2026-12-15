@@ -110,26 +110,38 @@ function parseIntSetting(rawValue, fallback) {
  */
 function getConfig() {
   const port = parseIntSetting(process.env.PORT, 3000) || 3000;
-  const isProdEnv = process.env.NODE_ENV === "production" || Boolean(process.env.RENDER);
+  const host = (process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1')).trim();
+  const isProdEnv = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
   const secondaryPort = parseIntSetting(process.env.SECONDARY_PORT, isProdEnv ? 0 : 7000);
   const rawAppUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
   const appUrl = rawAppUrl && !rawAppUrl.includes('MY_APP_URL') ? rawAppUrl.replace(/\/+$/, '') : '';
   const tunnelUrl = (process.env.TUNNEL_URL || '').trim().replace(/\/+$/, '');
   const debridProvider = (process.env.DEBRID_PROVIDER || 'realdebrid').trim().toLowerCase() || 'realdebrid';
-  const debridApiKey = (process.env.DEBRID_API_KEY || '').trim();
+  const debridApiKey = (process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '').trim();
+  const accessToken = (process.env.ACCESS_TOKEN || '').trim();
+  const tmdbApiKey = (process.env.TMDB_API_KEY || '').trim();
+  const enableAdult = String(process.env.ENABLE_ADULT || 'false').trim().toLowerCase() === 'true';
+  const adultPin = (process.env.ADULT_PIN || '').trim();
+  const adultIndexerUrl = (process.env.ADULT_INDEXER_URL || '').trim().replace(/\/+$/, '');
   const cacheTtlSeconds = Math.max(10, parseIntSetting(process.env.CACHE_TTL_SECONDS, 300));
-  const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4500)));
+  const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4000)));
   const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
   const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 40;
   const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
 
   return {
     port,
+    host,
     secondaryPort,
     appUrl,
     tunnelUrl,
     debridProvider,
     debridApiKey,
+    accessToken,
+    tmdbApiKey,
+    enableAdult,
+    adultPin,
+    adultIndexerUrl,
     cacheTtlSeconds,
     httpTimeoutMs,
     maxStreamSizeGb,
@@ -709,6 +721,7 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
   const cleanOrigin = String(originUrl || 'http://localhost:3000').replace(/\/+$/, '');
   const opts = profileOpts && typeof profileOpts === 'object' ? profileOpts : {};
   const kidsOnly = Boolean(opts.kidsOnly);
+  const adultUnlocked = Boolean(opts.adultUnlocked) && !kidsOnly;
   const catalogMap = buildCatalogMap();
 
   let selectedIds = kidsOnly ? KIDS_CATALOG_ORDER : DEFAULT_CATALOG_ORDER;
@@ -718,6 +731,18 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
   }
 
   const catalogs = selectedIds.map((id) => catalogMap[id]);
+  if (adultUnlocked) {
+    catalogs.push({
+      type: 'other',
+      id: 'bestplay_adult_rd',
+      name: '🔒 BestPlay · Adult Vault [RD+ Cached]',
+      extra: [
+        { name: 'search', isRequired: true },
+        { name: 'skip', isRequired: false },
+      ],
+    });
+  }
+
   const cleanProfileId = opts.profileId ? String(opts.profileId).replace(/[^a-z0-9_-]/gi, '').toLowerCase() : '';
   const manifestId = kidsOnly
     ? cleanProfileId
@@ -741,18 +766,21 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
       ? `1080p Light ≤${opts.maxSizeGb || 8}GB`
       : `4K UHD DV/HDR + Dolby Atmos ≤${opts.maxSizeGb || 40}GB`;
 
+  const types = adultUnlocked ? ['movie', 'series', 'anime', 'other'] : ['movie', 'series', 'anime'];
+  const idPrefixes = adultUnlocked ? ['tt', 'kitsu', 'tmdb', 'bpadult'] : ['tt', 'kitsu', 'tmdb'];
+
   return {
     id: manifestId,
-    version: '12.1.0',
+    version: '12.2.0',
     name: displayName,
     description: kidsOnly
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
       : `${qualitySummary} · 8 Pure Real-Debrid Indexers (Zero P2P) · EON TV Box Safe Backup · Όλοι οι Κατάλογοι (IMDb/Kitsu/TMDB) · 100% Ελληνικοί Υπότιτλοι.`,
     logo: `${cleanOrigin}/logo-256.svg`,
     background: `${cleanOrigin}/background-1920.svg`,
-    types: ['movie', 'series', 'anime'],
+    types,
     resources: ['catalog', 'meta', 'stream', 'subtitles'],
-    idPrefixes: ['tt', 'kitsu', 'tmdb'],
+    idPrefixes,
     catalogs,
     behaviorHints: {
       configurable: true,
@@ -788,6 +816,7 @@ function validateManifest(manifest) {
 
   return { valid: errors.length === 0, errors };
 }
+
 
 // ---------------- Live Handlers ----------------
 const { parseExtraParams, handleCatalogRequest } = (() => {
@@ -885,6 +914,11 @@ const GREEK_TO_LATIN_MAP = {
   ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',
 };
 
+const TURKISH_AND_EURO_CHAR_MAP = {
+  ş: 's', ğ: 'g', ü: 'u', ö: 'o', ç: 'c', ı: 'i',
+  ø: 'o', æ: 'ae', ß: 'ss', ł: 'l',
+};
+
 function greekToGreeklish(input) {
   const s = String(input || '')
     .normalize('NFD')
@@ -902,6 +936,39 @@ function greekToGreeklish(input) {
     .replace(/[α-ως]/g, (ch) => GREEK_TO_LATIN_MAP[ch] || ch)
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normalizeTurkishAndLatin(input) {
+  const lowered = String(input || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase();
+  const mapped = lowered.replace(/[şğüöçıøæßł]/g, (ch) => TURKISH_AND_EURO_CHAR_MAP[ch] || ch);
+  return mapped
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildDualSearchVariants(rawSearch) {
+  const variants = [];
+  const seen = new Set();
+  const push = (val) => {
+    const clean = String(val || '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      variants.push(clean);
+    }
+  };
+  push(rawSearch);
+  const greeklish = greekToGreeklish(rawSearch);
+  if (greeklish) push(greeklish);
+  const normalizedLatin = normalizeTurkishAndLatin(rawSearch);
+  if (normalizedLatin) push(normalizedLatin);
+  return variants.slice(0, 3);
 }
 
 function parseExtraParams(extraStr) {
@@ -1028,26 +1095,35 @@ async function handleCatalogRequest({
   const timeout = Math.min(Number(httpTimeoutMs) || 4500, 4500);
   let upstreamUrl = '';
 
+  if (id === 'bestplay_adult_rd') {
+    return {
+      payload: { metas: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
   if (parsedExtra.search) {
     const rawSearch = String(parsedExtra.search).trim();
-    const greeklish = greekToGreeklish(rawSearch);
-    if (greeklish && greeklish !== rawSearch.toLowerCase()) {
-      const [r1, r2] = await Promise.all([
-        fetchJsonWithTimeout(
-          `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(rawSearch)}.json`,
-          { timeoutMs: timeout }
-        ),
-        fetchJsonWithTimeout(
-          `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(greeklish)}.json`,
-          { timeoutMs: timeout }
-        ),
-      ]);
+    const variants = buildDualSearchVariants(rawSearch);
+    if (variants.length >= 2) {
+      const responses = await Promise.all(
+        variants.map((q) =>
+          fetchJsonWithTimeout(
+            `https://v3-cinemeta.strem.io/catalog/${encodedType}/top/search=${encodeURIComponent(q)}.json`,
+            { timeoutMs: timeout }
+          ).catch(() => null)
+        )
+      );
       const seen = new Set();
       const merged = [];
-      for (const m of [...normalizeMetas(r1?.metas, type), ...normalizeMetas(r2?.metas, type)]) {
-        if (!seen.has(m.id)) {
-          seen.add(m.id);
-          merged.push(m);
+      for (const resp of responses) {
+        for (const m of normalizeMetas(resp?.metas, type)) {
+          if (String(m.id || '').startsWith('bpadult:')) continue;
+          if (!seen.has(m.id)) {
+            seen.add(m.id);
+            merged.push(m);
+          }
         }
       }
       const payload = { metas: merged };
@@ -1209,7 +1285,7 @@ const STRICT_DEBRID_CDN_RE =
 // Country-aware dub filters: a language's tags/flags are ONLY treated as "foreign dubs"
 // when that language is NOT the movie/series's native production country (from Cinemeta)!
 const LANG_DUB_PATTERNS = {
-  ru: /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|rus[\s._-]*dub|rus)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺/i,
+  ru: /(?<![a-z0-9])(coldfilm|rusfilm|sunshinestudio|newstudio|lostfilm|baibako|kubik|hdrezka|alexfilm|rutor|russian|rus[\s._-]*dub|rus)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺/i,
   es: /(?<![a-z0-9])(castellano|mejortorrent|descargas\d*|temporada|latino|esp|spa)(?![a-z0-9])|🇪🇸|🇲🇽/i,
   it: /(?<![a-z0-9])(ita|ita[\s._-]*eng|ita[\s._-]*ac3|sub[\s._-]*ita|dlmux|episodio|pir8)(?![a-z0-9])|🇮🇹/i,
   fr: /(?<![a-z0-9])(vff|vfq|truefrench|fre|fra)(?![a-z0-9])|🇫🇷/i,
@@ -1228,9 +1304,9 @@ const LANG_NATIVE_BOOST_PATTERNS = {
   fr: /(?<![a-z0-9])(french|vff|truefrench|fre|fra)(?![a-z0-9])|🇫🇷/i,
   de: /(?<![a-z0-9])(german|ger|deu)(?![a-z0-9])|🇩🇪/i,
   nordic: /(?<![a-z0-9])(nordic|swedish|danish|norwegian|finnish|swe|dan|nor)(?![a-z0-9])|🇸🇪|🇩🇰|🇳🇴|🇫🇮/i,
-  tr: /(?<![a-z0-9])(turkish|turk|tur)(?![a-z0-9])|🇹🇷/i,
+  tr: /(?<![a-z0-9])(turkish|turk|tur|tr)(?![a-z0-9])|🇹🇷/i,
   he: /(?<![a-z0-9])(hebrew|heb)(?![a-z0-9])|🇮🇱/i,
-  el: /(?<![a-z0-9])(greek|ell|gre)(?![a-z0-9])|🇬🇷/i,
+  el: /(?<![a-z0-9])(greek|ell|gre|gr)(?![a-z0-9])|🇬🇷/i,
   pl: /(?<![a-z0-9])(polish|pol)(?![a-z0-9])|🇵🇱/i,
   pt: /(?<![a-z0-9])(portuguese|por)(?![a-z0-9])|🇵🇹|🇧🇷/i,
 };
@@ -1410,6 +1486,199 @@ function scoreBitrateQuality(sizeGb, mediaType, resolution, isMicroCompressed) {
   return score;
 }
 
+const STREAM_GREEK_TO_LATIN = {
+  α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', θ: 'th',
+  ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ξ: 'x', ο: 'o', π: 'p',
+  ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',
+};
+
+const STREAM_TURKISH_EURO_MAP = {
+  ş: 's', ğ: 'g', ü: 'u', ö: 'o', ç: 'c', ı: 'i',
+  ø: 'o', æ: 'ae', ß: 'ss', ł: 'l',
+};
+
+function normalizeAscii(str) {
+  let s = String(str || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[şğüöçıøæßł]/g, (ch) => STREAM_TURKISH_EURO_MAP[ch] || ch);
+  if (/[α-ω]/.test(s)) {
+    s = s
+      .replace(/ου/g, 'ou')
+      .replace(/αι/g, 'ai')
+      .replace(/ει/g, 'ei')
+      .replace(/οι/g, 'oi')
+      .replace(/μπ/g, 'b')
+      .replace(/ντ/g, 'd')
+      .replace(/γκ/g, 'g')
+      .replace(/[α-ως]/g, (ch) => STREAM_GREEK_TO_LATIN[ch] || ch);
+  }
+  return s.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function levenshteinDistance(a, b) {
+  const s1 = String(a || '').slice(0, 80);
+  const s2 = String(b || '').slice(0, 80);
+  const m = s1.length;
+  const n = s2.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = new Array(n + 1);
+  let curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[n];
+}
+
+function levenshteinSimilarity(a, b) {
+  const s1 = normalizeAscii(a);
+  const s2 = normalizeAscii(b);
+  if (!s1 || !s2) return 0;
+  if (s1 === s2) return 1;
+  const maxLen = Math.max(s1.length, s2.length);
+  if (maxLen === 0) return 1;
+  return 1 - levenshteinDistance(s1, s2) / maxLen;
+}
+
+function fuzzyTitleMatches(candidateText, expectedTitles) {
+  const normCandidate = normalizeAscii(candidateText);
+  if (!normCandidate) return false;
+  const titles = Array.isArray(expectedTitles) ? expectedTitles.filter(Boolean) : [expectedTitles].filter(Boolean);
+  if (titles.length === 0) return true;
+
+  const candidateWords = normCandidate.split(' ').filter(Boolean);
+  for (const rawTitle of titles) {
+    const normTitle = normalizeAscii(rawTitle);
+    if (!normTitle) continue;
+    if (normCandidate.includes(normTitle)) return true;
+
+    const titleTokens = normTitle
+      .split(' ')
+      .filter((w) => w.length >= 3 && !/^(the|and|for|with|from|that|this|into|part|movie)$/.test(w));
+    if (titleTokens.length === 0) continue;
+
+    let matched = 0;
+    for (const tok of titleTokens) {
+      if (normCandidate.includes(tok) || candidateWords.some((w) => w.length >= 3 && levenshteinSimilarity(w, tok) >= 0.8)) {
+        matched++;
+      }
+    }
+    if (matched / titleTokens.length >= 0.6 || matched >= 2) return true;
+
+    const winLen = titleTokens.length;
+    if (candidateWords.length >= winLen && winLen <= 6) {
+      for (let i = 0; i <= candidateWords.length - winLen; i++) {
+        const slice = candidateWords.slice(i, i + winLen).join(' ');
+        if (levenshteinSimilarity(slice, normTitle) >= 0.72) return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function fetchTmdbMetadata({ queryType, imdbRoot, tmdbRawId, tmdbApiKey, cache, timeoutMs = 2500 }) {
+  const cleanKey = String(tmdbApiKey || '').trim();
+  if (!cleanKey) return null;
+
+  const isSeries = queryType === 'series';
+  const tmdbType = isSeries ? 'tv' : 'movie';
+  const lookupId = tmdbRawId ? String(tmdbRawId) : String(imdbRoot || '');
+  if (!lookupId) return null;
+
+  const cacheKey = `tmdb_meta_v1:${tmdbType}:${lookupId}`;
+  if (cache) {
+    const cached = cache.get(cacheKey);
+    if (cached !== undefined) return cached;
+  }
+
+  let tmdbNumericId = '';
+  let resolvedImdbId = imdbRoot || '';
+  let initialSummary = null;
+
+  try {
+    if (/^tmdb:/i.test(lookupId)) {
+      const m = lookupId.match(/^tmdb:(\d+)/i);
+      if (!m) return null;
+      tmdbNumericId = m[1];
+    } else if (/^tt\d+/i.test(lookupId)) {
+      const findUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(lookupId)}?external_source=imdb_id&api_key=${encodeURIComponent(cleanKey)}`;
+      const findRes = await fetchJsonWithTimeout(findUrl, { timeoutMs: Math.min(timeoutMs, 2200) });
+      const hit = isSeries ? findRes?.tv_results?.[0] : findRes?.movie_results?.[0];
+      const fallbackHit = hit || findRes?.movie_results?.[0] || findRes?.tv_results?.[0];
+      if (fallbackHit && fallbackHit.id) {
+        tmdbNumericId = String(fallbackHit.id);
+        initialSummary = fallbackHit;
+      }
+    }
+
+    if (!tmdbNumericId) return null;
+
+    const appendFields = 'external_ids,alternative_titles,translations';
+    const detailUrl = `https://api.themoviedb.org/3/${tmdbType}/${encodeURIComponent(tmdbNumericId)}?api_key=${encodeURIComponent(cleanKey)}&append_to_response=${appendFields}`;
+    const detail = await fetchJsonWithTimeout(detailUrl, { timeoutMs: Math.min(timeoutMs, 2500) });
+    if (!detail) return null;
+
+    if (!resolvedImdbId && detail.external_ids?.imdb_id) {
+      resolvedImdbId = String(detail.external_ids.imdb_id);
+    }
+
+    const titles = new Set();
+    const pushTitle = (t) => {
+      const s = String(t || '').trim();
+      if (!s) return;
+      titles.add(s);
+      const asc = normalizeAscii(s);
+      if (asc && asc.length >= 2) titles.add(asc);
+    };
+
+    pushTitle(detail.title || detail.name || initialSummary?.title || initialSummary?.name);
+    pushTitle(detail.original_title || detail.original_name || initialSummary?.original_title || initialSummary?.original_name);
+
+    const altList = detail.alternative_titles?.titles || detail.alternative_titles?.results || [];
+    for (const a of altList) {
+      pushTitle(a?.title);
+    }
+    const transList = detail.translations?.translations || [];
+    const targetIso = new Set(['el', 'tr', 'en', 'fr', 'es', 'it', 'de', 'sv', 'da', 'no']);
+    for (const tr of transList) {
+      if (targetIso.has(String(tr?.iso_639_1 || '').toLowerCase())) {
+        pushTitle(tr?.data?.title || tr?.data?.name);
+      }
+    }
+
+    const releaseStr = String(detail.release_date || detail.first_air_date || '');
+    const ym = releaseStr.match(/^(\d{4})/);
+    const year = ym ? Number.parseInt(ym[1], 10) : 0;
+    const countries = Array.isArray(detail.origin_country) && detail.origin_country.length > 0
+      ? detail.origin_country.join(', ')
+      : Array.isArray(detail.production_countries)
+        ? detail.production_countries.map((c) => c?.name || c?.iso_3166_1 || '').filter(Boolean).join(', ')
+        : '';
+
+    const result = {
+      tmdbId: tmdbNumericId,
+      imdbId: resolvedImdbId,
+      year,
+      countries,
+      titles: Array.from(titles).slice(0, 15),
+    };
+    if (cache) cache.set(cacheKey, result, 24 * 60 * 60 * 1000);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 function parseProfileSegment(configStr) {
   if (!configStr || typeof configStr !== 'string') return null;
   let clean = configStr.trim();
@@ -1433,6 +1702,7 @@ function parseProfileSegment(configStr) {
       maxResults: Number(obj.l) >= 1 && Number(obj.l) <= 5 ? Number(obj.l) : 1,
       catalogs: Array.isArray(obj.c) ? obj.c.map(String).slice(0, 10) : null,
       region: obj.g ? String(obj.g).slice(0, 16) : 'all',
+      pin: obj.pin ? String(obj.pin).slice(0, 64) : '',
     };
   } catch {
     return null;
@@ -1447,6 +1717,7 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
     maxResults: envConfig.maxStreamResults || 2,
     maxRes: '4k',
     kidsOnly: false,
+    adultPin: '',
   };
 
   if (!configStr || typeof configStr !== 'string') return defaults;
@@ -1459,6 +1730,7 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
       maxResults: prof.maxResults || defaults.maxResults,
       maxRes: prof.maxRes || '4k',
       kidsOnly: Boolean(prof.kidsOnly),
+      adultPin: prof.pin || '',
     };
   }
 
@@ -1505,6 +1777,8 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
       if (Number.isFinite(lim) && lim >= 1 && lim <= 10) {
         parsed.maxResults = Math.max(lim, defaults.maxResults);
       }
+    } else if (cleanKey === 'pin' || cleanKey === 'adultpin') {
+      parsed.adultPin = cleanVal.slice(0, 64);
     }
   }
   return parsed;
@@ -1791,6 +2065,9 @@ function filterAndRankStreams(
       continue;
     }
 
+    const isPlatformWebDl = /(?<![a-z0-9])(dsnp|nf|amzn|atvp|hmax|web-?dl)(?![a-z0-9])/i.test(inspectText);
+    const isGreekReleaseTag = /(?<![a-z0-9])(greek|ell|gre|gr[\s._-]*sub|greek[\s._-]*sub|subbed)(?![a-z0-9])|🇬🇷/i.test(inspectText);
+
     const score =
       (s.url ? 10000 : 0) +
       (isUncachedDebrid ? -1200 : 0) +
@@ -1801,6 +2078,8 @@ function filterAndRankStreams(
       bitrateScore +
       sourceQuality.score +
       av1Penalty +
+      (isPlatformWebDl ? 120 : 0) +
+      (isGreekReleaseTag ? 180 : 0) +
       (isNativeMatch ? 550 : 0) +
       (hasForeignFlag ? -1500 : 400) +
       (isTorrentioDirect ? 140 : isCometDirect ? 110 : isMeteorDirect ? 80 : 0) +
@@ -2050,9 +2329,9 @@ async function handleStreamRequest({
   httpTimeoutMs = 5000,
   simulateTimeout = false,
 }) {
-  const cleanId = String(id || '').trim();
+  let cleanId = String(id || '').trim();
 
-  if (!VALID_TYPES.has(type) || !IMDB_ID_RE.test(cleanId)) {
+  if (/^bpadult:/i.test(cleanId) || !VALID_TYPES.has(type) || !IMDB_ID_RE.test(cleanId)) {
     return {
       payload: { streams: [] },
       stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0 },
@@ -2080,7 +2359,7 @@ async function handleStreamRequest({
     };
   }
 
-  const cacheKey = `stream:v21:${parsedConfig.debridProvider}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
+  const cacheKey = `stream:v22:${parsedConfig.debridProvider}:${parsedConfig.maxRes}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb}:${parsedConfig.maxResults}:${type}:${cleanId}`;
   if (!simulateTimeout && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -2096,13 +2375,32 @@ async function handleStreamRequest({
 
   const timeoutBudget = Math.max(3000, Math.min(Number(httpTimeoutMs) || 3600, 3800));
   const queryType = type === 'anime' ? 'series' : type;
+  const isTmdbInput = /^tmdb:/i.test(cleanId);
+  const tmdbApiKey = String(envConfig?.tmdbApiKey || process.env.TMDB_API_KEY || '').trim();
+  let tmdbPreMeta = null;
+
+  if (isTmdbInput && tmdbApiKey && !simulateTimeout) {
+    const tmdbParts = cleanId.split(':');
+    tmdbPreMeta = await fetchTmdbMetadata({
+      queryType,
+      tmdbRawId: `${tmdbParts[0]}:${tmdbParts[1] || ''}`,
+      tmdbApiKey,
+      cache,
+      timeoutMs: Math.min(timeoutBudget, 2200),
+    });
+    if (tmdbPreMeta?.imdbId) {
+      const seSuffix = tmdbParts.length >= 3 ? `:${tmdbParts[2]}:${tmdbParts[3]}` : '';
+      cleanId = `${tmdbPreMeta.imdbId}${seSuffix}`;
+    }
+  }
+
   const encodedType = encodeURIComponent(queryType);
   const encodedId = encodeURIComponent(cleanId);
   const isImdbId = /^tt\d+/i.test(cleanId);
   const isKitsuId = /^kitsu:/i.test(cleanId);
   const imdbRoot = isImdbId ? cleanId.split(':')[0] : '';
 
-  // Fetch Cinemeta country, genres & release year in parallel (50ms, cached 24h)
+  // Fetch Cinemeta & optional TMDB multi-lingual metadata in parallel (cached 24h)
   const metaInfoCacheKey = `meta_info_v3:${queryType}:${imdbRoot}`;
   const cachedMetaInfo = cache && imdbRoot ? cache.get(metaInfoCacheKey) : undefined;
   const metaInfoPromise =
@@ -2123,6 +2421,19 @@ async function handleStreamRequest({
             return info;
           })
           .catch(() => ({ country: '', genres: [], year: 0, title: '' }));
+
+  const tmdbMetaPromise =
+    tmdbPreMeta
+      ? Promise.resolve(tmdbPreMeta)
+      : imdbRoot && tmdbApiKey && !simulateTimeout
+        ? fetchTmdbMetadata({
+            queryType,
+            imdbRoot,
+            tmdbApiKey,
+            cache,
+            timeoutMs: Math.min(timeoutBudget, 2200),
+          })
+        : Promise.resolve(null);
 
   const upstreamRequests = [
     fetchJsonWithTimeout(buildTorrentioUrl(queryType, cleanId, parsedConfig, hasDebrid), {
@@ -2172,7 +2483,11 @@ async function handleStreamRequest({
     }
   }
 
-  const [responses, metaInfo] = await Promise.all([Promise.all(upstreamRequests), metaInfoPromise]);
+  const [responses, metaInfo, tmdbMeta] = await Promise.all([
+    Promise.all(upstreamRequests),
+    metaInfoPromise,
+    tmdbMetaPromise,
+  ]);
   if (parsedConfig.kidsOnly) {
     const blockedKidsGenres = new Set(['horror', 'thriller', 'crime', 'adult', 'erotic', 'war']);
     const hasBlockedGenre = (metaInfo?.genres || []).some((g) => blockedKidsGenres.has(g));
@@ -2186,29 +2501,25 @@ async function handleStreamRequest({
       };
     }
   }
-  const nativeLangs = detectNativeLangCodesFromCountry(metaInfo?.country || '');
-  const expectedMovieYear = type === 'movie' && metaInfo?.year ? metaInfo.year : 0;
-  const expectedTitleTokens =
-    type === 'movie' && metaInfo?.title
-      ? String(metaInfo.title)
-          .toLowerCase()
-          .replace(/[^a-z0-9\s]/g, ' ')
-          .split(/\s+/)
-          .filter((w) => w.length >= 4 && !/^(with|from|that|this|into|part|movie)$/.test(w))
-      : [];
+  const combinedCountries = [metaInfo?.country || '', tmdbMeta?.countries || ''].filter(Boolean).join(', ');
+  const nativeLangs = detectNativeLangCodesFromCountry(combinedCountries);
+  const expectedMovieYear = type === 'movie' ? (metaInfo?.year || tmdbMeta?.year || 0) : 0;
+  const expectedTitles = Array.from(
+    new Set([metaInfo?.title || '', ...(tmdbMeta?.titles || [])].filter(Boolean))
+  );
   const mergedRawStreams = [];
   for (const resp of responses) {
     const arr = Array.isArray(resp.data?.streams) ? resp.data.streams : [];
     for (const s of arr) {
       if (s && typeof s === 'object') {
-        // Guard against Sootio fuzzy cloud false-matches returning wrong movies/years (e.g. Christmas Quest 2024 for Christmas Carols 2025)
+        // Guard against Sootio fuzzy cloud false-matches while allowing +-1 year and localized/transliterated titles
         if (/sootio/i.test(resp.provider) && type === 'movie') {
-          const txt = `${s.title || ''} ${s.description || ''} ${s.behaviorHints?.filename || ''}`.toLowerCase();
+          const txt = `${s.title || ''} ${s.description || ''} ${s.behaviorHints?.filename || ''}`;
           if (expectedMovieYear) {
             const ym = txt.match(/\b(19\d{2}|20\d{2})\b/);
             if (ym && Math.abs(Number.parseInt(ym[1], 10) - expectedMovieYear) > 1) continue;
           }
-          if (expectedTitleTokens.length > 0 && !expectedTitleTokens.every((tok) => txt.includes(tok))) {
+          if (expectedTitles.length > 0 && !fuzzyTitleMatches(txt, expectedTitles)) {
             continue;
           }
         }
@@ -3204,10 +3515,472 @@ async function handleSubtitlesRequest({
   return { handleSubtitlesRequest, handleTranslatedSubtitleRequest };
 })();
 
-export { filterAndRankStreams, handleStreamRequest, handleSubtitlesRequest, handleTranslatedSubtitleRequest, handleCatalogRequest, handleMetaRequest, buildManifest, validateManifest };
+const {
+  ADULT_CATALOG_ID,
+  ADULT_ID_PREFIX,
+  isAdultUnlocked,
+  sanitizeAdultKeyword,
+  isSafeVideoFilename,
+  checkRdInstantAvailability,
+  unrestrictRdLink,
+  formatAdultStream,
+  handleAdultCatalogRequest,
+  handleAdultStreamRequest,
+} = (() => {
+const ADULT_CATALOG_ID = 'bestplay_adult_rd';
+const ADULT_ID_PREFIX = 'bpadult:';
+
+const HEX40_RE = /^[a-f0-9]{40}$/i;
+const ALLOWED_VIDEO_EXT_RE = /\.(mp4|mkv|avi|webm)(?:\?|$)/i;
+const BLOCKED_FILE_EXT_RE =
+  /\.(exe|zip|rar|7z|html|htm|url|lnk|bat|sh|msi|dmg|iso|apk|scr|js|vbs|cmd|pif|com)(?:\?|$)/i;
+const STRICT_RD_CDN_RE = /^https:\/\/[a-z0-9.-]+\.(?:real-debrid\.com|rdeb\.io)\//i;
+
+function isAdultUnlocked({ providedPin, envConfig, kidsOnly = false } = {}) {
+  if (kidsOnly) return false;
+  if (!envConfig || !envConfig.enableAdult) return false;
+  const expected = String(envConfig.adultPin || '').trim();
+  const actual = String(providedPin || '').trim();
+  if (!expected || !actual) return false;
+  const a = Buffer.from(actual, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function sanitizeAdultKeyword(raw) {
+  return String(raw || '')
+    .replace(/\.\./g, ' ')
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+function isSafeVideoFilename(filename) {
+  const name = String(filename || '').trim();
+  if (!name) return false;
+  if (BLOCKED_FILE_EXT_RE.test(name)) return false;
+  return ALLOWED_VIDEO_EXT_RE.test(name);
+}
+
+function defaultRdRequest(apiPath, apiKey, { method = 'GET', body = '', timeoutMs = 4000 } = {}) {
+  return new Promise((resolve) => {
+    if (!apiKey) return resolve({ status: 401, data: null });
+    const headers = {
+      Authorization: `Bearer ${apiKey}`,
+      'User-Agent': 'BestPlay-Adult-RD/12.2',
+    };
+    if (body) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['Content-Length'] = Buffer.byteLength(body, 'utf8');
+    }
+    const req = https.request(
+      `https://api.real-debrid.com/rest/1.0${apiPath}`,
+      { method, timeout: Math.min(timeoutMs, 4000), headers },
+      (r) => {
+        let raw = '';
+        r.on('data', (chunk) => (raw += chunk));
+        r.on('end', () => {
+          try {
+            resolve({ status: r.statusCode || 200, data: raw ? JSON.parse(raw) : null });
+          } catch {
+            resolve({ status: r.statusCode || 200, data: null });
+          }
+        });
+      }
+    );
+    req.on('error', () => resolve({ status: 502, data: null }));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ status: 504, data: null });
+    });
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+function formatByteSize(bytes) {
+  const b = Number(bytes || 0);
+  if (!Number.isFinite(b) || b <= 0) return 'Unknown Size';
+  if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(2)} GB`;
+  return `${Math.round(b / 1024 ** 2)} MB`;
+}
+
+function detectResolutionTag(text) {
+  const s = String(text || '').toLowerCase();
+  if (/(?<![a-z0-9])(2160p|4k|uhd)(?![a-z0-9])/.test(s)) return '4K';
+  if (/(?<![a-z0-9])(1080p|fhd)(?![a-z0-9])/.test(s)) return '1080p';
+  if (/(?<![a-z0-9])(720p|hd)(?![a-z0-9])/.test(s)) return '720p';
+  return 'SD';
+}
+
+async function checkRdInstantAvailability(
+  hashes,
+  apiKey,
+  { timeoutMs = 4000, apiRequestFn = defaultRdRequest } = {}
+) {
+  const cleanKey = String(apiKey || '').trim();
+  const validHashes = Array.from(
+    new Set(
+      (Array.isArray(hashes) ? hashes : [])
+        .map((h) => String(h || '').trim().toLowerCase())
+        .filter((h) => HEX40_RE.test(h))
+    )
+  );
+  if (!cleanKey || validHashes.length === 0) {
+    return { supported: true, reason: '', cached: {} };
+  }
+
+  const cached = {};
+  for (let i = 0; i < validHashes.length; i += 20) {
+    const batch = validHashes.slice(i, i + 20);
+    const resp = await apiRequestFn(
+      `/torrents/instantAvailability/${batch.join('/')}`,
+      cleanKey,
+      { method: 'GET', timeoutMs: Math.min(timeoutMs, 4000) }
+    );
+    if (resp?.status === 403 || resp?.data?.error_code === 37 || resp?.data?.error === 'disabled_endpoint') {
+      return { supported: false, reason: 'rd_instant_availability_disabled', cached: {} };
+    }
+    if (!resp || resp.status < 200 || resp.status >= 300 || !resp.data || typeof resp.data !== 'object') {
+      continue;
+    }
+
+    for (const hash of batch) {
+      const entry = resp.data[hash] || resp.data[hash.toUpperCase()];
+      const rdGroups = Array.isArray(entry?.rd) ? entry.rd : [];
+      const safeFiles = [];
+      for (const group of rdGroups) {
+        if (!group || typeof group !== 'object') continue;
+        for (const [fileId, meta] of Object.entries(group)) {
+          const filename = String(meta?.filename || '').trim();
+          const filesize = Number(meta?.filesize || 0);
+          if (isSafeVideoFilename(filename)) {
+            safeFiles.push({ fileId: String(fileId), filename, filesize });
+          }
+        }
+      }
+      if (safeFiles.length > 0) {
+        safeFiles.sort((a, b) => b.filesize - a.filesize);
+        cached[hash] = safeFiles;
+      }
+    }
+  }
+
+  return { supported: true, reason: '', cached };
+}
+
+async function unrestrictRdLink(
+  link,
+  apiKey,
+  { timeoutMs = 4000, apiRequestFn = defaultRdRequest } = {}
+) {
+  const cleanKey = String(apiKey || '').trim();
+  const targetLink = String(link || '').trim();
+  if (!cleanKey || !targetLink) return null;
+
+  const body = `link=${encodeURIComponent(targetLink)}`;
+  const resp = await apiRequestFn('/unrestrict/link', cleanKey, {
+    method: 'POST',
+    body,
+    timeoutMs: Math.min(timeoutMs, 4000),
+  });
+  if (!resp || resp.status < 200 || resp.status >= 300 || !resp.data) return null;
+
+  const downloadUrl = String(resp.data.download || '').trim();
+  const filename = String(resp.data.filename || '').trim();
+  const filesize = Number(resp.data.filesize || 0);
+
+  if (!STRICT_RD_CDN_RE.test(downloadUrl)) return null;
+  if (!isSafeVideoFilename(filename)) return null;
+
+  return { url: downloadUrl, filename, filesize };
+}
+
+function formatAdultStream({ url, filename, filesizeBytes, title }) {
+  const cleanTitle = String(title || filename || 'Verified RD+ Stream').trim();
+  const res = detectResolutionTag(`${cleanTitle} ${filename || ''}`);
+  const sizeStr = formatByteSize(filesizeBytes);
+  return {
+    name: `BestPlay Adult [RD+ Cached] · ${res}`,
+    title: `🔒 ${cleanTitle}\n💾 ${sizeStr} · [RD+ Cached] · Direct HTTPS`,
+    url,
+    behaviorHints: {
+      notWebReady: false,
+      filename: filename || undefined,
+    },
+  };
+}
+
+function extractExtraSearchKeyword(extraStr) {
+  const raw = String(extraStr || '');
+  const parts = raw.split('&').filter(Boolean);
+  for (const part of parts) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim().toLowerCase();
+    const v = part.slice(eq + 1).trim();
+    if (k === 'search') {
+      try {
+        return sanitizeAdultKeyword(decodeURIComponent(v));
+      } catch {
+        return sanitizeAdultKeyword(v);
+      }
+    }
+  }
+  return '';
+}
+
+async function handleAdultCatalogRequest({
+  id,
+  extra = '',
+  providedPin = '',
+  kidsOnly = false,
+  envConfig = {},
+  httpTimeoutMs = 4000,
+  apiRequestFn = defaultRdRequest,
+} = {}) {
+  if (
+    id !== ADULT_CATALOG_ID ||
+    !isAdultUnlocked({ providedPin, envConfig, kidsOnly })
+  ) {
+    return {
+      payload: { metas: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const keyword = extractExtraSearchKeyword(extra);
+  const indexerBase = String(envConfig.adultIndexerUrl || '').trim().replace(/\/+$/, '');
+  const rdApiKey = String(envConfig.debridApiKey || '').trim();
+  if (!keyword || !indexerBase || !rdApiKey) {
+    return {
+      payload: { metas: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const timeout = Math.max(1000, Math.min(Number(httpTimeoutMs) || 4000, 4000));
+  const queryUrl = `${indexerBase}?q=${encodeURIComponent(keyword)}`;
+  const rawResp = await fetchJsonWithTimeout(queryUrl, { timeoutMs: timeout }).catch(() => null);
+  const rawItems = Array.isArray(rawResp?.results)
+    ? rawResp.results
+    : Array.isArray(rawResp?.items)
+      ? rawResp.items
+      : Array.isArray(rawResp)
+        ? rawResp
+        : [];
+
+  const candidateByHash = new Map();
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object') continue;
+    const hash = String(item.infoHash || item.hash || '').trim().toLowerCase();
+    if (!HEX40_RE.test(hash) || candidateByHash.has(hash)) continue;
+    const title = String(item.title || item.name || '').trim();
+    if (!title) continue;
+    candidateByHash.set(hash, {
+      hash,
+      title,
+      size: Number(item.size || item.filesize || 0),
+      poster: String(item.poster || '').trim() || undefined,
+    });
+  }
+
+  const hashes = Array.from(candidateByHash.keys()).slice(0, 40);
+  if (hashes.length === 0) {
+    return {
+      payload: { metas: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const avail = await checkRdInstantAvailability(hashes, rdApiKey, {
+    timeoutMs: timeout,
+    apiRequestFn,
+  });
+  if (!avail.supported) {
+    return {
+      payload: { metas: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const metas = [];
+  for (const [hash, files] of Object.entries(avail.cached)) {
+    const info = candidateByHash.get(hash);
+    if (!info || !Array.isArray(files) || files.length === 0) continue;
+    const primary = files[0];
+    const encodedHashOrLink = info.rdLink
+      ? `${ADULT_ID_PREFIX}link:${Buffer.from(String(info.rdLink), 'utf8').toString('base64url')}`
+      : `${ADULT_ID_PREFIX}${hash}`;
+    metas.push({
+      id: encodedHashOrLink,
+      type: 'other',
+      name: `${info.title} [RD+ Cached]`,
+      poster: info.poster,
+      description: `🔒 ${primary.filename} (${formatByteSize(primary.filesize)}) · Real-Debrid Cached HTTPS`,
+    });
+  }
+
+  return {
+    payload: { metas },
+    cacheHit: false,
+    cacheControl: 'no-store',
+  };
+}
+
+async function handleAdultStreamRequest({
+  id,
+  providedPin = '',
+  kidsOnly = false,
+  envConfig = {},
+  httpTimeoutMs = 4000,
+  apiRequestFn = defaultRdRequest,
+} = {}) {
+  const cleanId = String(id || '').trim();
+  const rdApiKey = String(envConfig.debridApiKey || '').trim();
+  if (
+    !cleanId.toLowerCase().startsWith(ADULT_ID_PREFIX) ||
+    !rdApiKey ||
+    !isAdultUnlocked({ providedPin, envConfig, kidsOnly })
+  ) {
+    return {
+      payload: { streams: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const timeout = Math.max(1000, Math.min(Number(httpTimeoutMs) || 4000, 4000));
+  const payloadPart = cleanId.slice(ADULT_ID_PREFIX.length);
+  const streams = [];
+
+  if (/^link:/i.test(payloadPart)) {
+    const b64 = payloadPart.slice(5);
+    let targetLink = '';
+    try {
+      targetLink = Buffer.from(b64, 'base64url').toString('utf8').trim();
+    } catch {
+      targetLink = '';
+    }
+    if (/^https:\/\//i.test(targetLink)) {
+      const unrestricted = await unrestrictRdLink(targetLink, rdApiKey, {
+        timeoutMs: timeout,
+        apiRequestFn,
+      });
+      if (unrestricted) {
+        streams.push(
+          formatAdultStream({
+            url: unrestricted.url,
+            filename: unrestricted.filename,
+            filesizeBytes: unrestricted.filesize,
+            title: unrestricted.filename,
+          })
+        );
+      }
+    }
+    return {
+      payload: { streams },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const hash = payloadPart.toLowerCase();
+  if (!HEX40_RE.test(hash)) {
+    return {
+      payload: { streams: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  const avail = await checkRdInstantAvailability([hash], rdApiKey, {
+    timeoutMs: timeout,
+    apiRequestFn,
+  });
+  if (!avail.supported || !avail.cached[hash] || avail.cached[hash].length === 0) {
+    return {
+      payload: { streams: [] },
+      cacheHit: false,
+      cacheControl: 'no-store',
+    };
+  }
+
+  for (const file of avail.cached[hash].slice(0, 3)) {
+    if (file.link) {
+      const unrestricted = await unrestrictRdLink(file.link, rdApiKey, {
+        timeoutMs: timeout,
+        apiRequestFn,
+      });
+      if (unrestricted) {
+        streams.push(
+          formatAdultStream({
+            url: unrestricted.url,
+            filename: unrestricted.filename,
+            filesizeBytes: unrestricted.filesize || file.filesize,
+            title: unrestricted.filename,
+          })
+        );
+      }
+    }
+  }
+
+  return {
+    payload: { streams },
+    cacheHit: false,
+    cacheControl: 'no-store',
+  };
+}
+
+  return {
+    ADULT_CATALOG_ID,
+    ADULT_ID_PREFIX,
+    isAdultUnlocked,
+    sanitizeAdultKeyword,
+    isSafeVideoFilename,
+    checkRdInstantAvailability,
+    unrestrictRdLink,
+    formatAdultStream,
+    handleAdultCatalogRequest,
+    handleAdultStreamRequest,
+  };
+})();
+
+export {
+  filterAndRankStreams,
+  handleStreamRequest,
+  handleSubtitlesRequest,
+  handleTranslatedSubtitleRequest,
+  handleCatalogRequest,
+  handleMetaRequest,
+  handleAdultCatalogRequest,
+  handleAdultStreamRequest,
+  isAdultUnlocked,
+  sanitizeAdultKeyword,
+  isSafeVideoFilename,
+  checkRdInstantAvailability,
+  unrestrictRdLink,
+  buildManifest,
+  validateManifest,
+  createRequestHandler,
+  startAddonServer,
+};
 
 // ---------------- HTTP Server ----------------
-function setCorsHeaders(res) {
+const ALLOWED_ROUTE_TYPES = new Set(['movie', 'series', 'anime', 'other']);
+const SAFE_STREMIO_ID_RE = /^[a-zA-Z0-9:_.-]+$/;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQ = 120;
+const rateLimitBuckets = new Map();
+
+function setCorsHeaders(res, req) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS, HEAD');
   res.setHeader('Access-Control-Allow-Headers', '*');
@@ -3217,6 +3990,58 @@ function setCorsHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('X-Download-Options', 'noopen');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' https:; frame-ancestors 'none'");
+  if (req?.headers?.['x-forwarded-proto'] === 'https' || process.env.RENDER) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+}
+
+function safeDecodeSegment(raw) {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: '' };
+  const s = String(raw);
+  if (s.includes('\0') || s.includes('..') || s.includes('\\') || /[\x00-\x1f\x7f]/.test(s)) {
+    return { ok: false, value: '' };
+  }
+  try {
+    const decoded = decodeURIComponent(s);
+    if (decoded.includes('\0') || decoded.includes('..') || decoded.includes('\\') || /[\x00-\x1f\x7f]/.test(decoded)) {
+      return { ok: false, value: '' };
+    }
+    return { ok: true, value: decoded };
+  } catch {
+    return { ok: false, value: '' };
+  }
+}
+
+function sanitizeStremioParams({ type, id, extra, configStr } = {}) {
+  const tDec = safeDecodeSegment(type);
+  const idDec = safeDecodeSegment(id);
+  const extraDec = safeDecodeSegment(extra);
+  const cfgDec = safeDecodeSegment(configStr);
+  if (!tDec.ok || !idDec.ok || !extraDec.ok || !cfgDec.ok) {
+    return { ok: false, error: 'Invalid or unsafe request parameter' };
+  }
+  if (tDec.value.length > 16 || idDec.value.length > 128 || String(extra || '').length > 256 || String(configStr || '').length > 1024) {
+    return { ok: false, error: 'Request parameter exceeds allowed length' };
+  }
+  if (type !== undefined && !ALLOWED_ROUTE_TYPES.has(tDec.value)) {
+    return { ok: false, error: 'Unsupported media type' };
+  }
+  if (id !== undefined && !SAFE_STREMIO_ID_RE.test(idDec.value)) {
+    return { ok: false, error: 'Invalid Stremio resource identifier' };
+  }
+  return {
+    ok: true,
+    type: tDec.value,
+    id: idDec.value,
+    extra: String(extra || ''),
+    configStr: String(configStr || ''),
+  };
 }
 
 function rdApiRequest(apiPath, apiKey, { method = 'GET', timeoutMs = 6000 } = {}) {
@@ -3229,7 +4054,7 @@ function rdApiRequest(apiPath, apiKey, { method = 'GET', timeoutMs = 6000 } = {}
         timeout: timeoutMs,
         headers: {
           Authorization: `Bearer ${apiKey}`,
-          'User-Agent': 'BestPlay-Supporter-Hub/12.0',
+          'User-Agent': 'BestPlay-Supporter-Hub/12.2',
         },
       },
       (r) => {
@@ -3262,8 +4087,29 @@ function isValidAccessToken(provided, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function redactTokenInLog(rawUrl) {
-  return String(rawUrl || '/').replace(/\/k\/[^/?#]+/gi, '/k/[REDACTED]');
+function redactTokenInLog(rawUrl, envConfig = {}) {
+  let s = String(rawUrl || '/');
+  s = s.replace(/\/k\/[^/?#]+/gi, '/k/[REDACTED]');
+  s = s.replace(/\/pin\/[^/?#]+/gi, '/pin/[REDACTED]');
+  s = s.replace(/(pin=)[^&/|\s]+/gi, '$1[REDACTED]');
+  const secrets = [
+    envConfig.accessToken,
+    process.env.ACCESS_TOKEN,
+    envConfig.adultPin,
+    process.env.ADULT_PIN,
+    envConfig.debridApiKey,
+    process.env.REAL_DEBRID_API_KEY,
+    process.env.DEBRID_API_KEY,
+    envConfig.tmdbApiKey,
+    process.env.TMDB_API_KEY,
+  ];
+  for (const sec of secrets) {
+    const clean = String(sec || '').trim();
+    if (clean.length >= 4 && s.includes(clean)) {
+      s = s.split(clean).join('[REDACTED]');
+    }
+  }
+  return s;
 }
 
 function sendJson(res, statusCode, payload, { cacheControl = '', cacheStatus = '' } = {}) {
@@ -3295,10 +4141,6 @@ function resolveOrigin(req, listenPort, envConfig) {
   return `http://localhost:${listenPort}`;
 }
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQ = 120;
-const rateLimitBuckets = new Map();
-
 function checkRateLimit(req) {
   const fwd = req.headers['x-forwarded-for'];
   const rawIp = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0].trim() : '';
@@ -3319,10 +4161,10 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
   const cacheTtlMs = envConfig.cacheTtlSeconds * 1000;
   return async (req, res) => {
     const startTime = Date.now();
-    setCorsHeaders(res);
+    setCorsHeaders(res, req);
     res.on('finish', () => {
       console.log(
-        `[${new Date().toISOString()}] [:${listenPort}] ${req.method} ${redactTokenInLog(req.url)} -> ${res.statusCode} (${Date.now() - startTime}ms)`
+        `[${new Date().toISOString()}] [:${listenPort}] ${req.method} ${redactTokenInLog(req.url, envConfig)} -> ${res.statusCode} (${Date.now() - startTime}ms)`
       );
     });
 
@@ -3372,7 +4214,6 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
-      // Allow addon logo & background SVGs without exposing any streams, config, or Real-Debrid data
       if (rawPathname === '/logo-256.svg' || rawPathname === '/background-1920.svg') {
         const mappedImg = STATIC_ALIASES[rawPathname];
         const embeddedImg = EMBEDDED_ASSETS[mappedImg];
@@ -3386,13 +4227,20 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         }
       }
 
-      // Strict Private Access Token Gate: when ACCESS_TOKEN is set, EVERY addon/config/translate route
-      // requires /k/<ACCESS_TOKEN>/... — unauthorized requests get 403 Forbidden!
       let pathname = rawPathname;
       let tokenPrefix = '';
       if (accessToken) {
-        const tokMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
-        const providedToken = tokMatch ? decodeURIComponent(tokMatch[1] || '') : '';
+        const kMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
+        const directMatch = !kMatch ? rawPathname.match(/^\/([^/]+)(\/.*)?$/) : null;
+        const tokMatch = kMatch || directMatch;
+        let providedToken = '';
+        if (tokMatch) {
+          try {
+            providedToken = decodeURIComponent(tokMatch[1] || '');
+          } catch {
+            providedToken = '';
+          }
+        }
         if (!tokMatch || !isValidAccessToken(providedToken, accessToken)) {
           sendJson(
             res,
@@ -3402,13 +4250,24 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           );
           return;
         }
-        tokenPrefix = `/k/${encodeURIComponent(accessToken)}`;
+        tokenPrefix = kMatch ? `/k/${encodeURIComponent(accessToken)}` : `/${encodeURIComponent(accessToken)}`;
         pathname = tokMatch[2] || '/';
       } else {
-        const tokMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
-        if (tokMatch) {
-          pathname = tokMatch[2] || '/';
+        const kMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
+        if (kMatch) {
+          pathname = kMatch[2] || '/';
         }
+      }
+
+      let pathPin = '';
+      const pinMatch = pathname.match(/^\/pin\/([^/]+)(\/.*)?$/);
+      if (pinMatch) {
+        try {
+          pathPin = decodeURIComponent(pinMatch[1] || '');
+        } catch {
+          pathPin = '';
+        }
+        pathname = pinMatch[2] || '/';
       }
 
       const origin = resolveOrigin(req, listenPort, envConfig);
@@ -3430,6 +4289,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
             status: 'active',
             version: manifest.version,
             privateTokenLocked: Boolean(accessToken),
+            adultEnabledByEnv: Boolean(envConfig.enableAdult),
             failClosedDebrid: Boolean(process.env.RENDER) || String(process.env.REQUIRE_DEBRID || '').toLowerCase() === 'true',
             manifestUrl: `${authOrigin}/manifest.json`,
             bestPlayHtmlUrl: `${authOrigin}/bestplay-config_Version10.html`,
@@ -3441,7 +4301,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       }
 
       if (pathname === '/api/rd/status') {
-        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const rdKey = envConfig.debridApiKey || process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '';
         const u = await rdApiRequest('/user', rdKey);
         const premiumSec = Number(u.data?.premium || 0);
         sendJson(
@@ -3461,7 +4321,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       }
 
       if (pathname === '/api/rd/downloads') {
-        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const rdKey = envConfig.debridApiKey || process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '';
         const r = await rdApiRequest('/downloads?limit=25', rdKey);
         const downloads = Array.isArray(r.data)
           ? r.data.map((d) => ({
@@ -3478,7 +4338,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       const rdDelMatch = pathname.match(/^\/api\/rd\/downloads\/([a-zA-Z0-9_-]+)$/);
       if (rdDelMatch && req.method === 'DELETE') {
-        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const rdKey = envConfig.debridApiKey || process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '';
         const r = await rdApiRequest(`/downloads/delete/${encodeURIComponent(rdDelMatch[1])}`, rdKey, {
           method: 'DELETE',
         });
@@ -3487,7 +4347,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       }
 
       if (pathname === '/api/rd/torrents') {
-        const rdKey = envConfig.debridApiKey || process.env.DEBRID_API_KEY || '';
+        const rdKey = envConfig.debridApiKey || process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '';
         const r = await rdApiRequest('/torrents?limit=20', rdKey);
         const torrents = Array.isArray(r.data)
           ? r.data.map((t) => ({
@@ -3505,17 +4365,29 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       const manifestMatch = pathname.match(/^(?:\/([^/]+))?\/manifest\.json$/);
       if (manifestMatch) {
+        const segCheck = safeDecodeSegment(manifestMatch[1] || '');
+        if (!segCheck.ok || String(manifestMatch[1] || '').length > 1024) {
+          sendJson(res, 400, { error: 'Invalid manifest configuration segment' }, { cacheControl: 'no-store' });
+          return;
+        }
         const seg = String(manifestMatch[1] || '');
         const profileOpts = parseProfileSegment(seg) || {};
-        const manifestKey = `manifest:v12:${seg || 'default'}:${origin}`;
+        const parsedCfg = parseAddonConfigSegment(seg, envConfig);
+        const effectivePin = pathPin || profileOpts.pin || parsedCfg.adultPin || '';
+        const adultUnlocked = isAdultUnlocked({
+          providedPin: effectivePin,
+          envConfig,
+          kidsOnly: Boolean(profileOpts.kidsOnly),
+        });
+        const manifestKey = `manifest:v12.2:${adultUnlocked ? 'adult' : 'std'}:${seg || 'default'}:${origin}`;
         let manifest = cache.get(manifestKey);
         const cacheHit = Boolean(manifest);
         if (!manifest) {
-          manifest = buildManifest(origin, profileOpts);
+          manifest = buildManifest(origin, { ...profileOpts, adultUnlocked });
           cache.set(manifestKey, manifest, 3600_000);
         }
         sendJson(res, 200, manifest, {
-          cacheControl: getCacheControlHeader('manifest'),
+          cacheControl: adultUnlocked ? 'no-store' : getCacheControlHeader('manifest'),
           cacheStatus: cacheHit ? 'HIT' : 'MISS',
         });
         return;
@@ -3530,10 +4402,36 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       const catalogMatch = pathname.match(/^(?:\/([^/]+))?\/catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (catalogMatch) {
-        const result = await handleCatalogRequest({
-          type: decodeURIComponent(catalogMatch[2] || ''),
-          id: decodeURIComponent(catalogMatch[3] || ''),
+        const check = sanitizeStremioParams({
+          configStr: catalogMatch[1] || '',
+          type: catalogMatch[2] || '',
+          id: catalogMatch[3] || '',
           extra: catalogMatch[4] || '',
+        });
+        if (!check.ok) {
+          sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' });
+          return;
+        }
+        if (check.id === ADULT_CATALOG_ID) {
+          const parsedCfg = parseAddonConfigSegment(check.configStr, envConfig);
+          const effectivePin = pathPin || parsedCfg.adultPin || '';
+          const result = await handleAdultCatalogRequest({
+            id: check.id,
+            extra: check.extra,
+            providedPin: effectivePin,
+            kidsOnly: parsedCfg.kidsOnly,
+            envConfig,
+            cache,
+            cacheTtlMs,
+            httpTimeoutMs: envConfig.httpTimeoutMs,
+          });
+          sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
+          return;
+        }
+        const result = await handleCatalogRequest({
+          type: check.type,
+          id: check.id,
+          extra: check.extra,
           cache,
           cacheTtlMs,
           httpTimeoutMs: envConfig.httpTimeoutMs,
@@ -3544,9 +4442,18 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       const metaMatch = pathname.match(/^(?:\/([^/]+))?\/meta\/([^/]+)\/([^/]+?)\.json$/);
       if (metaMatch) {
+        const check = sanitizeStremioParams({
+          configStr: metaMatch[1] || '',
+          type: metaMatch[2] || '',
+          id: metaMatch[3] || '',
+        });
+        if (!check.ok) {
+          sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' });
+          return;
+        }
         const result = await handleMetaRequest({
-          type: decodeURIComponent(metaMatch[2] || ''),
-          id: decodeURIComponent(metaMatch[3] || ''),
+          type: check.type,
+          id: check.id,
           cache,
           cacheTtlMs,
           httpTimeoutMs: envConfig.httpTimeoutMs,
@@ -3557,10 +4464,35 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       const streamMatch = pathname.match(/^(?:\/([^/]+))?\/stream\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (streamMatch) {
-        const result = await handleStreamRequest({
-          type: decodeURIComponent(streamMatch[2] || ''),
-          id: decodeURIComponent(streamMatch[3] || ''),
+        const check = sanitizeStremioParams({
           configStr: streamMatch[1] || '',
+          type: streamMatch[2] || '',
+          id: streamMatch[3] || '',
+          extra: streamMatch[4] || '',
+        });
+        if (!check.ok) {
+          sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' });
+          return;
+        }
+        if (/^bpadult:/i.test(check.id)) {
+          const parsedCfg = parseAddonConfigSegment(check.configStr, envConfig);
+          const effectivePin = pathPin || parsedCfg.adultPin || '';
+          const result = await handleAdultStreamRequest({
+            id: check.id,
+            providedPin: effectivePin,
+            kidsOnly: parsedCfg.kidsOnly,
+            envConfig,
+            cache,
+            cacheTtlMs,
+            httpTimeoutMs: envConfig.httpTimeoutMs,
+          });
+          sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
+          return;
+        }
+        const result = await handleStreamRequest({
+          type: check.type,
+          id: check.id,
+          configStr: check.configStr,
           envConfig,
           cache,
           cacheTtlMs,
@@ -3572,8 +4504,8 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
             const topFile = result.payload.streams[0]?.behaviorHints?.filename || '';
             const subExtra = topFile ? `filename=${encodeURIComponent(topFile)}` : '';
             const subRes = await handleSubtitlesRequest({
-              type: decodeURIComponent(streamMatch[2] || ''),
-              id: decodeURIComponent(streamMatch[3] || ''),
+              type: check.type,
+              id: check.id,
               extra: subExtra,
               origin: authOrigin,
               cache,
@@ -3634,10 +4566,20 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       const subMatch = pathname.match(/^(?:\/([^/]+))?\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (subMatch) {
-        const result = await handleSubtitlesRequest({
-          type: decodeURIComponent(subMatch[2] || ''),
-          id: decodeURIComponent(subMatch[3] || ''),
+        const check = sanitizeStremioParams({
+          configStr: subMatch[1] || '',
+          type: subMatch[2] || '',
+          id: subMatch[3] || '',
           extra: subMatch[4] || '',
+        });
+        if (!check.ok) {
+          sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' });
+          return;
+        }
+        const result = await handleSubtitlesRequest({
+          type: check.type,
+          id: check.id,
+          extra: check.extra,
           origin: authOrigin,
           cache,
           cacheTtlMs,
@@ -3671,14 +4613,15 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         }
       }
 
-      sendJson(res, 404, { error: { message: `Route not found: ${pathname}` } });
+      sendJson(res, 404, { error: { message: `Route not found: ${redactTokenInLog(pathname, envConfig)}` } });
     } catch (err) {
-      sendJson(res, 500, { error: { message: err instanceof Error ? err.message : 'Internal server error' } });
+      const msg = err instanceof Error ? redactTokenInLog(err.message, envConfig) : 'Internal server error';
+      sendJson(res, 500, { error: { message: msg } });
     }
   };
 }
 
-export async function startAddonServer({ ports } = {}) {
+async function startAddonServer({ ports } = {}) {
   await loadEnv(__dirname);
   const envConfig = getConfig();
   const cache = new AddonCache({ maxEntries: 500, defaultTtlMs: envConfig.cacheTtlSeconds * 1000 });
@@ -3686,7 +4629,7 @@ export async function startAddonServer({ ports } = {}) {
     ? ports.filter((p) => Number(p) > 0)
     : Array.from(new Set([envConfig.port, envConfig.secondaryPort].filter((p) => Number.isFinite(p) && p > 0)));
 
-  const bindHost = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
+  const bindHost = envConfig.host || process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
   const servers = [];
   for (const port of targetPorts) {
     const server = http.createServer(createRequestHandler({ listenPort: port, envConfig, cache }));
