@@ -792,7 +792,7 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
 
   return {
     id: manifestId,
-    version: '12.3.0',
+    version: '12.3.1',
     name: displayName,
     description: kidsOnly
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
@@ -989,17 +989,26 @@ function greekToGreeklish(input) {
     .trim();
 }
 
-function normalizeTurkishAndLatin(input) {
-  const lowered = String(input || '')
+function normalizeInternationalText(input) {
+  let s = String(input || '')
     .replace(/İ/g, 'i')
     .replace(/I/g, 'i')
-    .toLowerCase();
-  const mapped = lowered.replace(/[şğüöçıøæßł]/g, (ch) => TURKISH_AND_EURO_CHAR_MAP[ch] || ch);
-  return mapped
+    .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/[şğüöçıøæßł]/g, (ch) => TURKISH_AND_EURO_CHAR_MAP[ch] || ch);
+  if (/[α-ω]/.test(s)) {
+    s = s
+      .replace(/ου/g, 'ou')
+      .replace(/αι/g, 'ai')
+      .replace(/ει/g, 'ei')
+      .replace(/οι/g, 'oi')
+      .replace(/μπ/g, 'b')
+      .replace(/ντ/g, 'd')
+      .replace(/γκ/g, 'g')
+      .replace(/[α-ως]/g, (ch) => GREEK_TO_LATIN_MAP[ch] || ch);
+  }
+  return s.replace(/\s+/g, ' ').trim();
 }
 
 function buildDualSearchVariants(rawSearch) {
@@ -1015,10 +1024,10 @@ function buildDualSearchVariants(rawSearch) {
     }
   };
   push(rawSearch);
+  const intlNormalized = normalizeInternationalText(rawSearch);
+  if (intlNormalized) push(intlNormalized);
   const greeklish = greekToGreeklish(rawSearch);
   if (greeklish) push(greeklish);
-  const normalizedLatin = normalizeTurkishAndLatin(rawSearch);
-  if (normalizedLatin) push(normalizedLatin);
   return variants.slice(0, 3);
 }
 
@@ -1575,7 +1584,7 @@ const STREAM_TURKISH_EURO_MAP = {
   ø: 'o', æ: 'ae', ß: 'ss', ł: 'l',
 };
 
-function normalizeAscii(str) {
+function normalizeInternationalText(str) {
   let s = String(str || '')
     .replace(/İ/g, 'i')
     .replace(/I/g, 'i')
@@ -1594,7 +1603,14 @@ function normalizeAscii(str) {
       .replace(/γκ/g, 'g')
       .replace(/[α-ως]/g, (ch) => STREAM_GREEK_TO_LATIN[ch] || ch);
   }
-  return s.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function normalizeAscii(str) {
+  return normalizeInternationalText(str)
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function levenshteinDistance(a, b) {
@@ -1949,17 +1965,23 @@ function matchEpisodePattern(text, se) {
   const e = se.episode;
   const s2 = String(s).padStart(2, '0');
   const e2 = String(e).padStart(2, '0');
+  const normText = normalizeInternationalText(text);
   const exactRe = new RegExp(
-    `(?<![a-z0-9])(?:s0?${s}[\\s._-]*e0?${e}|${s}x0?${e}|s${s2}e${e2}|season[\\s._-]*${s}[\\s._-]*ep(?:isode)?[\\s._-]*${e})(?![0-9])`,
+    `(?<![a-z0-9])(?:s0?${s}[\\s._-]*e0?${e}|${s}x0?${e}|s${s2}e${e2}|season[\\s._-]*${s}[\\s._-]*ep(?:isode)?[\\s._-]*${e}|0?${e}\\.?[\\s._-]*bolum|bolum[\\s._-]*0?${e})(?![0-9])`,
     'i'
   );
-  if (exactRe.test(text)) return { exact: true, wrongEpisode: false };
+  if (exactRe.test(normText)) return { exact: true, wrongEpisode: false };
   const otherEpRe = /(?<![a-z0-9])(?:s(\d{1,2})[\s._-]*e(\d{1,3})|(\d{1,2})x(\d{1,3}))(?![0-9])/i;
-  const om = text.match(otherEpRe);
+  const om = normText.match(otherEpRe);
   if (om) {
     const foundS = Number.parseInt(om[1] || om[3], 10);
     const foundE = Number.parseInt(om[2] || om[4], 10);
     if (foundS !== s || foundE !== e) return { exact: false, wrongEpisode: true };
+  }
+  const otherBolum = normText.match(/(?<![a-z0-9])(?:(\d{1,3})\.?[\s._-]*bolum|bolum[\s._-]*(\d{1,3}))(?![0-9])/i);
+  if (otherBolum) {
+    const foundBolum = Number.parseInt(otherBolum[1] || otherBolum[2], 10);
+    if (foundBolum !== e) return { exact: false, wrongEpisode: true };
   }
   return { exact: false, wrongEpisode: false };
 }
