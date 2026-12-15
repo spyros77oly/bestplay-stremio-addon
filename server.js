@@ -2580,6 +2580,8 @@ function pickVideoFileIds(files, targetEpisode) {
   if (!Array.isArray(files) || files.length === 0) return [];
   const validVideos = files.filter((f) => {
     const p = String(f?.path || '').trim();
+    const base = p.split('/').pop() || p;
+    if (UNTAGGED_RUSSIAN_EP_RE.test(base) && !HAS_SCENE_OR_NATIVE_RE.test(base)) return false;
     return SAFE_RD_VIDEO_FILE_RE.test(p) && !BAD_RD_FILE_RE.test(p);
   });
   if (validVideos.length === 0) return [];
@@ -2703,7 +2705,8 @@ async function resolveOrAutoCacheRdCloud({
       });
       const dlUrl = String(unr?.data?.download || '').trim();
       const fn = String(unr?.data?.filename || cand?.behaviorHints?.filename || existing.filename || '').trim();
-      if (STRICT_DEBRID_CDN_RE.test(dlUrl) && !BAD_RD_FILE_RE.test(fn)) {
+      const isUntaggedRuFn = UNTAGGED_RUSSIAN_EP_RE.test(fn) && !HAS_SCENE_OR_NATIVE_RE.test(fn);
+      if (STRICT_DEBRID_CDN_RE.test(dlUrl) && !BAD_RD_FILE_RE.test(fn) && !DEEP_RUSSIAN_DUB_RE.test(fn) && !isUntaggedRuFn) {
         const readyName = String(cand.name || 'BestPlay [RD+] ⚡\n1080p')
           .replace(/BestPlay \[RD Cloud\] ⚡/i, 'BestPlay [RD+] ⚡');
         const readyTitle = String(cand.title || fn).replace(/RD Cloud/g, 'Direct RD HTTPS');
