@@ -792,7 +792,7 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
 
   return {
     id: manifestId,
-    version: '12.3.1',
+    version: '12.4.0',
     name: displayName,
     description: kidsOnly
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
@@ -2455,6 +2455,291 @@ function buildSootioUrl(type, id, config) {
   return `https://sooti.info/${cfg}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
 }
 
+// ---------------- Universal Real-Debrid Cloud Auto-Cache & 14-Day Housekeeping ----------------
+const SAFE_RD_VIDEO_FILE_RE = /\.(mkv|mp4|avi|webm)$/i;
+const BAD_RD_FILE_RE =
+  /(?<![a-z0-9])(sample|trailer|featurette|extras?)(?![a-z0-9])|\.(exe|zip|rar|7z|nfo|txt|srt|sub|idx|ass|vtt|jpg|jpeg|png|url|html|htm|iso|bat|sh|msi|apk)$/i;
+const HEX40_EXTRACT_RE = /\b([a-f0-9]{40})\b/i;
+
+const AUTO_CACHE_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours per imdbId:S:E
+const AUTO_CACHE_MAX_PER_HOUR = 5;
+const RD_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours throttle
+const RD_RETENTION_MS = 14 * 24 * 60 * 60 * 1000; // 14 days retention
+
+const autoCacheItemCooldown = new Map();
+let autoCacheHourlyAdds = [];
+let rdBackoffUntil = 0;
+let rdBackoffStepMs = 30_000;
+let lastRdCleanupAt = 0;
+
+function extractInfoHashFromAny(streamObj, fallbackRawObj = null) {
+  const sources = [
+    streamObj?.behaviorHints?.bingeGroup,
+    streamObj?.url,
+    fallbackRawObj?.infoHash,
+    fallbackRawObj?.behaviorHints?.bingeGroup,
+    fallbackRawObj?.url,
+  ];
+  for (const src of sources) {
+    if (!src) continue;
+    const m = String(src).match(HEX40_EXTRACT_RE);
+    if (m) return m[1].toLowerCase();
+  }
+  return '';
+}
+
+function rdRestRequest(apiPath, apiKey, { method = 'GET', body = '', timeoutMs = 4000 } = {}) {
+  return new Promise((resolve) => {
+    const cleanKey = String(apiKey || '').trim();
+    if (!cleanKey) return resolve({ status: 401, data: null });
+    const headers = {
+      Authorization: `Bearer ${cleanKey}`,
+      'User-Agent': 'BestPlay-Universal/12.4',
+    };
+    if (body) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['Content-Length'] = Buffer.byteLength(body, 'utf8');
+    }
+    const req = https.request(
+      `https://api.real-debrid.com/rest/1.0${apiPath}`,
+      { method, timeout: Math.min(Number(timeoutMs) || 4000, 4500), headers },
+      (res) => {
+        let raw = '';
+        res.on('data', (chunk) => (raw += chunk));
+        res.on('end', () => {
+          const status = res.statusCode || 200;
+          if (status === 429) {
+            rdBackoffUntil = Date.now() + rdBackoffStepMs;
+            rdBackoffStepMs = Math.min(rdBackoffStepMs * 2, 10 * 60 * 1000);
+          } else if (status >= 200 && status < 300) {
+            rdBackoffStepMs = 30_000;
+          }
+          try {
+            resolve({ status, data: raw ? JSON.parse(raw) : null });
+          } catch {
+            resolve({ status, data: null });
+          }
+        });
+      }
+    );
+    req.on('error', () => resolve({ status: 502, data: null }));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ status: 504, data: null });
+    });
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function getRdTorrentsCached(apiKey, cache, forceRefresh = false) {
+  const key = 'rd_torrents_list_v1';
+  if (!forceRefresh && cache) {
+    const cached = cache.get(key);
+    if (Array.isArray(cached)) return cached;
+  }
+  const resp = await rdRestRequest('/torrents?limit=100', apiKey, { method: 'GET', timeoutMs: 3500 });
+  if (resp.status >= 200 && resp.status < 300 && Array.isArray(resp.data)) {
+    if (cache) cache.set(key, resp.data, 60_000);
+    return resp.data;
+  }
+  return [];
+}
+
+function maybeCleanupOldRdTorrents(apiKey, torrents) {
+  const now = Date.now();
+  if (!apiKey || now - lastRdCleanupAt < RD_CLEANUP_INTERVAL_MS) return;
+  if (!Array.isArray(torrents) || torrents.length === 0) return;
+  lastRdCleanupAt = now;
+
+  const expired = torrents
+    .filter((t) => {
+      if (!t || t.status !== 'downloaded' || !t.added || !t.id) return false;
+      const addedMs = Date.parse(t.added);
+      return Number.isFinite(addedMs) && now - addedMs > RD_RETENTION_MS;
+    })
+    .slice(0, 5);
+
+  for (const t of expired) {
+    rdRestRequest(`/torrents/delete/${encodeURIComponent(t.id)}`, apiKey, {
+      method: 'DELETE',
+      timeoutMs: 3500,
+    }).catch(() => {});
+  }
+}
+
+function pickVideoFileIds(files, targetEpisode) {
+  if (!Array.isArray(files) || files.length === 0) return [];
+  const validVideos = files.filter((f) => {
+    const p = String(f?.path || '').trim();
+    return SAFE_RD_VIDEO_FILE_RE.test(p) && !BAD_RD_FILE_RE.test(p);
+  });
+  if (validVideos.length === 0) return [];
+  if (targetEpisode) {
+    const epMatched = validVideos.filter((f) => {
+      const m = matchEpisodePattern(String(f.path || ''), targetEpisode);
+      return m.exact && !m.wrongEpisode;
+    });
+    if (epMatched.length > 0) return epMatched.map((f) => f.id);
+  }
+  validVideos.sort((a, b) => Number(b.bytes || 0) - Number(a.bytes || 0));
+  return [validVideos[0].id];
+}
+
+function buildRdCloudProgressStream(cand, progressPct = 0, statusLabel = 'downloading') {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(progressPct || 0))));
+  const fileLine = cand?.behaviorHints?.filename || 'BestPlay Verified Video';
+  const origLines = String(cand?.title || '').split('\n');
+  const detailLine = origLines[1] || '🎬 HD/4K · Real-Debrid Cloud';
+  return {
+    name: `BestPlay [RD Cloud] ⏳\nCaching in Progress (Re-open in 1-2 min)`,
+    title: `${fileLine}\n${detailLine}\n☁️ Real-Debrid Cloud: ${pct}% (${statusLabel}) · Original Audio · 🇬🇷 EL Subs`,
+    externalUrl: 'https://real-debrid.com/torrents',
+    behaviorHints: {
+      notWebReady: true,
+      filename: cand?.behaviorHints?.filename,
+    },
+  };
+}
+
+async function resolveOrAutoCacheRdCloud({
+  cleanId,
+  targetEpisode,
+  apiKey,
+  uncachedCandidates,
+  rawByUrl,
+  cache,
+}) {
+  if (!apiKey || !Array.isArray(uncachedCandidates) || uncachedCandidates.length === 0) {
+    return null;
+  }
+
+  const now = Date.now();
+  const torrents = await getRdTorrentsCached(apiKey, cache, false);
+  maybeCleanupOldRdTorrents(apiKey, torrents);
+
+  // Pair each ranked uncached candidate with its 40-char hex hash
+  const pairs = [];
+  for (const cand of uncachedCandidates) {
+    const rawObj = cand.url ? rawByUrl.get(cand.url) : null;
+    const hash = extractInfoHashFromAny(cand, rawObj);
+    if (hash) pairs.push({ cand, hash });
+  }
+  if (pairs.length === 0) return null;
+
+  // 1. Check if any ranked candidate hash is already in the user's RD Cloud
+  const byHash = new Map();
+  for (const t of torrents) {
+    if (t?.hash) byHash.set(String(t.hash).toLowerCase(), t);
+  }
+
+  for (const { cand, hash } of pairs) {
+    const existing = byHash.get(hash);
+    if (!existing) continue;
+
+    if (existing.status === 'downloaded' && Array.isArray(existing.links) && existing.links.length > 0) {
+      const targetLink = existing.links[0];
+      const unr = await rdRestRequest('/unrestrict/link', apiKey, {
+        method: 'POST',
+        body: `link=${encodeURIComponent(targetLink)}`,
+        timeoutMs: 3500,
+      });
+      const dlUrl = String(unr?.data?.download || '').trim();
+      const fn = String(unr?.data?.filename || cand?.behaviorHints?.filename || '').trim();
+      if (STRICT_DEBRID_CDN_RE.test(dlUrl) && !BAD_RD_FILE_RE.test(fn)) {
+        const readyName = String(cand.name || 'BestPlay [RD+] ⚡\n1080p')
+          .replace(/BestPlay \[RD Cloud\] ⚡/i, 'BestPlay [RD+] ⚡');
+        const readyTitle = String(cand.title || fn).replace(/RD Cloud/g, 'Direct RD HTTPS');
+        return {
+          readyStream: {
+            ...cand,
+            name: readyName,
+            title: readyTitle,
+            url: dlUrl,
+            behaviorHints: {
+              ...(cand.behaviorHints || {}),
+              notWebReady: true,
+              filename: fn || cand.behaviorHints?.filename,
+            },
+          },
+          action: 'resolved_existing_cloud',
+        };
+      }
+    }
+
+    if (
+      existing.status === 'downloading' ||
+      existing.status === 'queued' ||
+      existing.status === 'magnet_conversion' ||
+      existing.status === 'waiting_files_selection' ||
+      existing.status === 'compressing' ||
+      existing.status === 'uploading'
+    ) {
+      return {
+        statusStream: buildRdCloudProgressStream(cand, existing.progress || 0, existing.status),
+        action: 'existing_caching',
+      };
+    }
+  }
+
+  // 2. Enforce strict Anti-Ban & Rate-Limit Guardrails before calling addMagnet
+  if (now < rdBackoffUntil) {
+    return { statusStream: buildRdCloudProgressStream(pairs[0].cand, 0, 'rate_limit_backoff'), action: 'backoff' };
+  }
+  const lastAttempt = autoCacheItemCooldown.get(cleanId) || 0;
+  if (now - lastAttempt < AUTO_CACHE_COOLDOWN_MS) {
+    return { statusStream: buildRdCloudProgressStream(pairs[0].cand, 0, 'cooldown_active'), action: 'cooldown' };
+  }
+  autoCacheHourlyAdds = autoCacheHourlyAdds.filter((ts) => now - ts < 60 * 60 * 1000);
+  if (autoCacheHourlyAdds.length >= AUTO_CACHE_MAX_PER_HOUR) {
+    return { statusStream: buildRdCloudProgressStream(pairs[0].cand, 0, 'hourly_cap_reached'), action: 'hourly_cap' };
+  }
+
+  // 3. Queue ONLY the #1 highest-ranked native-audio candidate (max 1 addMagnet per request)
+  const top = pairs[0];
+  autoCacheItemCooldown.set(cleanId, now);
+  if (autoCacheItemCooldown.size > 500) autoCacheItemCooldown.clear();
+
+  const magnetUri = `magnet:?xt=urn:btih:${top.hash}`;
+  const addRes = await rdRestRequest('/torrents/addMagnet', apiKey, {
+    method: 'POST',
+    body: `magnet=${encodeURIComponent(magnetUri)}`,
+    timeoutMs: 3500,
+  });
+  const torrentId = String(addRes?.data?.id || '').trim();
+  if (!torrentId || addRes.status < 200 || addRes.status >= 300) {
+    return null;
+  }
+
+  autoCacheHourlyAdds.push(now);
+  if (cache) cache.store?.delete?.('rd_torrents_list_v1');
+
+  const infoRes = await rdRestRequest(`/torrents/info/${encodeURIComponent(torrentId)}`, apiKey, {
+    method: 'GET',
+    timeoutMs: 3500,
+  });
+  const selectedIds = pickVideoFileIds(infoRes?.data?.files, targetEpisode);
+  if (selectedIds.length === 0) {
+    await rdRestRequest(`/torrents/delete/${encodeURIComponent(torrentId)}`, apiKey, {
+      method: 'DELETE',
+      timeoutMs: 2500,
+    }).catch(() => {});
+    return null;
+  }
+
+  await rdRestRequest(`/torrents/selectFiles/${encodeURIComponent(torrentId)}`, apiKey, {
+    method: 'POST',
+    body: `files=${encodeURIComponent(selectedIds.join(','))}`,
+    timeoutMs: 3500,
+  });
+
+  return {
+    statusStream: buildRdCloudProgressStream(top.cand, 0, 'queued'),
+    action: 'auto_cached_new',
+    torrentId,
+  };
+}
+
 /**
  * Handles live Stremio stream requests: returns 1 single top zero-buffering RD+ stream
  * (4K UHD Dolby Atmos 12-35 GB for movies, 4K/1080p for series) in pure original language.
@@ -2765,6 +3050,7 @@ async function handleStreamRequest({
     }
 
     if (rescueRawStreams.length > 0) {
+      mergedRawStreams.push(...rescueRawStreams);
       let rescueFiltered = filterAndRankStreams(rescueRawStreams, {
         type,
         hasDebrid: true,
@@ -2916,11 +3202,69 @@ async function handleStreamRequest({
     finalMeta = verifiedMeta.slice(0, finalStreams.length);
   }
 
+  // Universal Real-Debrid Cloud Auto-Cache Fallback:
+  // If 0 verified direct [RD+] streams exist, resolve or auto-cache the #1 strict native-audio candidate!
+  let cloudStatusAction = '';
+  if (hasDebrid && !simulateTimeout && finalStreams.length === 0 && parsedConfig.debridProvider === 'realdebrid') {
+    const rawByUrl = new Map();
+    for (const r of mergedRawStreams) {
+      if (r && r.url) rawByUrl.set(String(r.url), r);
+    }
+    const uncachedPool = filterAndRankStreams(mergedRawStreams, {
+      type: queryType,
+      hasDebrid: true,
+      maxSizeGb: Math.max(parsedConfig.maxSizeGb, 80),
+      maxResults: 4,
+      maxRes: parsedConfig.maxRes,
+      nativeLangs,
+      targetEpisode,
+      allowHardcodedSubFallback: true,
+      allowMultiAudioFallback: true,
+      allowRelaxedFallback: false,
+      allowUncachedDebrid: true,
+    });
+    if (uncachedPool.streams.length > 0) {
+      try {
+        const cloudRes = await resolveOrAutoCacheRdCloud({
+          cleanId,
+          targetEpisode,
+          apiKey: parsedConfig.apiKey,
+          uncachedCandidates: uncachedPool.streams,
+          rawByUrl,
+          cache,
+        });
+        if (cloudRes?.readyStream && STRICT_DEBRID_CDN_RE.test(cloudRes.readyStream.url)) {
+          finalStreams = [cloudRes.readyStream];
+          cloudStatusAction = cloudRes.action || 'resolved_existing_cloud';
+        } else if (cloudRes?.statusStream) {
+          cloudStatusAction = cloudRes.action || 'caching_in_progress';
+          const statusStats = {
+            ...filtered.stats,
+            totalRejected: filtered.stats.totalRejected + rejectedUnverifiedDebrid,
+            totalAccepted: 0,
+            rejectedUnverifiedDebrid,
+            cloudStatusAction,
+          };
+          return {
+            payload: { streams: [cloudRes.statusStream] },
+            stats: statusStats,
+            selectedMeta: [],
+            cacheHit: false,
+            cacheControl: 'no-store',
+          };
+        }
+      } catch {
+        // never crash stream handler on RD cloud fallback
+      }
+    }
+  }
+
   const finalStats = {
     ...filtered.stats,
     totalRejected: filtered.stats.totalRejected + rejectedUnverifiedDebrid,
     totalAccepted: finalStreams.length,
     rejectedUnverifiedDebrid,
+    ...(cloudStatusAction ? { cloudStatusAction } : {}),
   };
 
   const payload = { streams: finalStreams };
