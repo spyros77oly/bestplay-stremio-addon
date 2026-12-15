@@ -1369,7 +1369,11 @@ const STRICT_DEBRID_CDN_RE =
 // Country-aware dub filters: a language's tags/flags are ONLY treated as "foreign dubs"
 // when that language is NOT the movie/series's native production country (from Cinemeta)!
 const DEEP_RUSSIAN_DUB_RE =
-  /(?<![a-z0-9])(rus|russian|ru|mvo|dvo|avo|dub|dubbed|sub\.?rus|lostfilm|hdrezka|rezka|alexfilm|jaskier|newstudio|kubik|rudub|coldfilm|baibako|kerob|ideafilm|omskbird|ams|novafilm|tvshows|filiza|viruseproject|ukr|ukrainian|rutor|sweet[\s._-]*star)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇺🇦/i;
+  /(?<![a-z0-9])(rus|russian|ru|mvo|dvo|avo|dub|dubbed|sub\.?rus|lostfilm|hdrezka|rezka|alexfilm|jaskier|newstudio|kubik|rudub|coldfilm|baibako|kerob|ideafilm|omskbird|ams|novafilm|tvshows|filiza|viruseproject|alisadirilis|ukr|ukrainian|rutor|rutracker|sweet[\s._-]*star)(?![a-z0-9])|[\u0400-\u04FF]|🇷🇺|🇺🇦/i;
+
+const UNTAGGED_RUSSIAN_EP_RE = /^0?\d+\s+[A-Za-z0-9\s._-]+\.(mkv|avi|mp4)$/i;
+const HAS_SCENE_OR_NATIVE_RE =
+  /(?:s\d{1,2}e\d{1,3}|bolum|bölüm|web-?dl|bluray|nf|dsnp|amzn|atvp|hmax|heb|hebrew|ara|arabic|tur|turkish|greek|ell|gre|original|dual|-[a-z0-9]{2,14}\.(?:mkv|avi|mp4)$)/i;
 
 const LANG_DUB_PATTERNS = {
   ru: DEEP_RUSSIAN_DUB_RE,
@@ -2114,13 +2118,17 @@ function filterAndRankStreams(
     const filenameHasNative = matchesNativeBoost(displayFile, nativeLangs);
 
     // Strict Original-Audio-Only Guard for non-English titles: hard-drop single-language third-party/English dubs
-    // unless the filename explicitly confirms native audio (e.g. HEB/Hebrew/ARA/TR/EL/Original).
+    // and untagged Russian-tracker episode filenames (e.g. `01 Title.mkv`) unless native/scene tags are present.
     if (nativeLangs && nativeLangs.size > 0 && !filenameHasNative) {
       const hasExplicitOtherDub =
         /(?<![a-z0-9])(d[ií]l|d[ií]ly|cz|cze|pl|hu|hun|ro|bg)(?![a-z0-9])/i.test(displayFile) ||
         /(?<![a-z0-9])(eng[\s._-]*dub|english[\s._-]*dub|en-dub|it-dub|es-dub|fr-dub|de-dub)(?![a-z0-9])/i.test(inspectText);
       if (hasExplicitOtherDub) {
         recordReject('blocked_non_original_dub');
+        continue;
+      }
+      if (!isNativeRussian && UNTAGGED_RUSSIAN_EP_RE.test(displayFile) && !HAS_SCENE_OR_NATIVE_RE.test(displayFile)) {
+        recordReject('blocked_untagged_russian_ep');
         continue;
       }
     }
