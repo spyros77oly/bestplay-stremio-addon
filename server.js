@@ -1422,7 +1422,7 @@ function detectAudioInfo(text) {
   const hasTrueHd = /(?<![a-z0-9])truehd(?![a-z0-9])/i.test(text);
   const hasDtsX = /(?<![a-z0-9])(dts-?x|dtsx)(?![a-z0-9])/i.test(text);
   const hasDtsHd = /(?<![a-z0-9])(dts-?hd|dtshd|dts-?ma)(?![a-z0-9])/i.test(text);
-  const hasDdp = /(?<![a-z0-9])(ddp|dd\+|eac3|e-ac-?3)(?![a-z0-9])/i.test(text);
+  const hasDdp = /(?<![a-z0-9])(ddp(?:\s*\d(?:\.\d)?)?|dd\+|eac3|e-ac-?3)(?![a-z0-9])/i.test(text);
   const hasDts = /(?<![a-z0-9])dts(?![a-z0-9])/i.test(text);
   const hasAc3 = /(?<![a-z0-9])(ac3|dd5\.?1|dd[\s._-]*5[\s._-]*1)(?![a-z0-9])/i.test(text);
   const hasAac = /(?<![a-z0-9])aac(?![a-z0-9])/i.test(text);
@@ -2020,7 +2020,7 @@ function filterAndRankStreams(
 
     const displayFile = extractDisplayFilename(s);
     const resolution = detectResolution(inspectText);
-    if (resolution === 'SD' || (/\.avi(?:\b|$)/i.test(displayFile) && resolution !== '1080p' && resolution !== '4K' && resolution !== '720p')) {
+    if (!allowRelaxedFallback && (resolution === 'SD' || (/\.avi(?:\b|$)/i.test(displayFile) && resolution !== '1080p' && resolution !== '4K' && resolution !== '720p'))) {
       recordReject('blocked_low_res_sd');
       continue;
     }
@@ -2082,6 +2082,19 @@ function filterAndRankStreams(
 
     const isPlatformWebDl = /(?<![a-z0-9])(dsnp|nf|nfrip|amzn|atvp|hmax|web-?dl|webmux|bluray|blu-ray)(?![a-z0-9])/i.test(inspectText);
     const isGreekReleaseTag = /(?<![a-z0-9])(greek|ell|gre|gr[\s._-]*sub|greek[\s._-]*sub|subbed)(?![a-z0-9])|🇬🇷/i.test(inspectText);
+    const filenameHasNative = matchesNativeBoost(displayFile, nativeLangs);
+    const isDubOnlyForeignFile = Boolean(
+      nativeLangs &&
+      nativeLangs.size > 0 &&
+      !filenameHasNative &&
+      /(?<![a-z0-9])(d[ií]l|d[ií]ly|eng[\s._-]*dub|english[\s._-]*dub|cz|cze|pl|hun)(?![a-z0-9])/i.test(displayFile)
+    );
+    const fileLangTokens = displayFile.match(
+      /(?<![a-z0-9])(ita|heb|eng|fre|fra|ger|deu|spa|esp|tur|gre|ell|ara|kor|jpn|pol|cze)(?![a-z0-9])/gi
+    ) || [];
+    const isMultiAudioTrack =
+      GENERIC_DUB_OR_MULTI_PATTERN.test(displayFile) ||
+      new Set(fileLangTokens.map((x) => x.toLowerCase())).size >= 2;
 
     const score =
       (s.url ? 10000 : 0) +
@@ -2095,7 +2108,9 @@ function filterAndRankStreams(
       av1Penalty +
       (isPlatformWebDl ? 220 : 0) +
       (isGreekReleaseTag ? 180 : 0) +
-      (isNativeMatch ? 750 : 0) +
+      (filenameHasNative ? 950 : 0) +
+      (isNativeMatch ? 450 : 0) +
+      (isDubOnlyForeignFile ? -1200 : 0) +
       (hasForeignFlag ? -1500 : 400) +
       (isTorrentioDirect ? 140 : isCometDirect ? 110 : isMeteorDirect ? 80 : 0) +
       (isDeadP2p ? -3000 : 0) +
@@ -2131,6 +2146,7 @@ function filterAndRankStreams(
       displayFile,
       metaLineParts.join(' · '),
       `⚙️ ${sourceLabel} · ${statusTag}`,
+      ...(isMultiAudioTrack ? ['🔊 Multi-Audio (Select Original Track in Player)'] : []),
     ].join('\n');
 
     const normalized = {
