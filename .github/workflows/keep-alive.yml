@@ -8,10 +8,32 @@ on:
 jobs:
   ping-health:
     runs-on: ubuntu-latest
+    env:
+      HEALTH_URL: https://bestplay-stremio-addon-6wqo.onrender.com/health
     steps:
       - name: Ping BestPlay Render /health
         run: |
-          HTTP_CODE=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 60 "https://bestplay-stremio-addon-6wqo.onrender.com/health")
-          echo "HTTP Status: $HTTP_CODE"
-          cat /tmp/health.json
-          test "$HTTP_CODE" -eq 200
+          if [ -z "$HEALTH_URL" ]; then
+            echo "::error::HEALTH_URL is empty or not configured."
+            exit 1
+          fi
+
+          CURL_EXIT=0
+          METRICS=$(curl -sS -o /tmp/health.out -w "%{http_code} %{time_total}" \
+            --connect-timeout 15 --max-time 60 \
+            --retry 3 --retry-delay 15 --retry-all-errors \
+            "$HEALTH_URL") || CURL_EXIT=$?
+
+          HTTP_CODE=$(echo "$METRICS" | awk '{print $1}')
+          TIME_TOTAL=$(echo "$METRICS" | awk '{print $2}')
+
+          echo "HTTP Status: ${HTTP_CODE:-unknown} (curl_exit=${CURL_EXIT}, time_total=${TIME_TOTAL:-unknown}s)"
+          if [ "$CURL_EXIT" -eq 0 ] && [ "$HTTP_CODE" = "200" ]; then
+            cat /tmp/health.out
+            echo ""
+          else
+            echo "Response preview (truncated):"
+            head -c 500 /tmp/health.out 2>/dev/null || true
+            echo ""
+            exit 1
+          fi
