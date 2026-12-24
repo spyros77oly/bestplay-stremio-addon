@@ -85,6 +85,26 @@ await test('filterAndRankStreams returns { streams, selectedMeta, stats }', () =
   assert.equal(res.stats.totalRaw, 1);
 });
 
+await test('filterAndRankStreams adds EON TV Box Safe backup in slot #2 when maxResults is 2', () => {
+  const res = filterAndRankStreams(
+    [
+      {
+        title: 'Dune.2021.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.TrueHD.7.1.Atmos-GROUP.mkv\n👤 120 💾 35 GB',
+        infoHash: '1111111111111111111111111111111111111111',
+        url: 'https://real-debrid.com/dune-4k-truehd.mkv',
+      },
+      {
+        title: 'Dune.2021.1080p.WEB-DL.H264.DDP5.1.Atmos-GROUP.mkv\n👤 90 💾 8.5 GB',
+        infoHash: '2222222222222222222222222222222222222222',
+        url: 'https://real-debrid.com/dune-1080p-ddp.mkv',
+      },
+    ],
+    { type: 'movie', hasDebrid: true, maxSizeGb: 40, maxResults: 2 },
+  );
+  assert.equal(res.streams.length, 2, 'Expected 2 streams (primary + EON Safe backup)');
+  assert.match(res.streams[1].name, /EON Safe/, 'Expected slot #2 to be labeled EON Safe backup');
+});
+
 // --- Integration Tests: Live HTTP Endpoints ---
 await test('HTTP server starts on an ephemeral free port and serves core endpoints', async () => {
   const port = await getFreePort();
@@ -96,6 +116,7 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     // /health
     const healthRes = await fetch(`${baseUrl}/health`);
     assert.equal(healthRes.status, 200);
+    assert.ok(healthRes.headers.get('x-request-id'), 'Expected X-Request-Id header on /health');
     const health = await healthRes.json();
     assert.equal(health.ok, true);
 
@@ -116,9 +137,27 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     assert.equal(cfgRes.status, 302);
     assert.match(cfgRes.headers.get('location') || '', /bestplay-config_Version10\.html/);
 
-    // 400 on unsafe/invalid Stremio params
+    // /stream simulated timeout returns clean 200 with streams array
+    const streamTimeoutRes = await fetch(`${baseUrl}/stream/movie/tt1234567.json?simulateTimeout=1`);
+    assert.equal(streamTimeoutRes.status, 200);
+    const streamTimeoutBody = await streamTimeoutRes.json();
+    assert.ok(Array.isArray(streamTimeoutBody.streams), 'Expected streams array on simulated timeout');
+
+    // 400 on unsafe/invalid Stremio params across core routes
     const badParamRes = await fetch(`${baseUrl}/stream/invalidtype/tt1234567.json`);
     assert.equal(badParamRes.status, 400);
+    const badCatalogRes = await fetch(`${baseUrl}/catalog/invalidtype/bestplay_trending_movies.json`);
+    assert.equal(badCatalogRes.status, 400);
+    const badMetaRes = await fetch(`${baseUrl}/meta/invalidtype/tt1234567.json`);
+    assert.equal(badMetaRes.status, 400);
+    const badSubRes = await fetch(`${baseUrl}/subtitles/invalidtype/tt1234567.json`);
+    assert.equal(badSubRes.status, 400);
+
+    // /api/subtitles/translate.srt missing src returns clean JSON error without crashing
+    const missingSrcRes = await fetch(`${baseUrl}/api/subtitles/translate.srt`);
+    assert.ok(missingSrcRes.status >= 400 && missingSrcRes.status < 600, `Expected 4xx/5xx, got ${missingSrcRes.status}`);
+    const missingSrcBody = await missingSrcRes.json();
+    assert.ok(missingSrcBody?.error, 'Expected error payload on missing src');
 
     // 404 on unknown route
     const notFoundRes = await fetch(`${baseUrl}/does-not-exist`);

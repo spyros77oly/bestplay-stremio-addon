@@ -124,7 +124,7 @@ function getConfig() {
   const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4000)));
   const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
   const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 40;
-  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
+  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 2) || 2);
 
   return {
     port,
@@ -3353,7 +3353,9 @@ async function handleStreamRequest({
             cacheControl: 'no-store',
           };
         }
-      } catch {
+      } catch (cloudErr) {
+        const msg = cloudErr instanceof Error ? cloudErr.message : String(cloudErr);
+        console.warn(`[BestPlay RD Cloud] fallback failed: ${redactTokenInLog(msg, envConfig)}`);
         // never crash stream handler on RD cloud fallback
       }
     }
@@ -4287,10 +4289,12 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
   const cacheTtlMs = envConfig.cacheTtlSeconds * 1000;
   return async (req, res) => {
     const startTime = Date.now();
+    const requestId = crypto.randomBytes(4).toString('hex');
+    res.setHeader('X-Request-Id', requestId);
     setCorsHeaders(res, req);
     res.on('finish', () => {
       console.log(
-        `[${new Date().toISOString()}] [:${listenPort}] ${req.method} ${redactTokenInLog(req.url, envConfig)} -> ${res.statusCode} (${Date.now() - startTime}ms)`
+        `[${new Date().toISOString()}] [:${listenPort}] [req:${requestId}] ${req.method} ${redactTokenInLog(req.url, envConfig)} -> ${res.statusCode} (${Date.now() - startTime}ms)`
       );
     });
 
@@ -4488,7 +4492,10 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
                 } catch {}
               }
             }
-          } catch {}
+          } catch (subErr) {
+            const msg = subErr instanceof Error ? subErr.message : String(subErr);
+            console.warn(`[BestPlay Stream] [req:${requestId}] subtitle attach failed: ${redactTokenInLog(msg, envConfig)}`);
+          }
         }
         sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
@@ -4549,7 +4556,8 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       sendJson(res, 404, { error: { message: `Route not found: ${redactTokenInLog(pathname, envConfig)}` } });
     } catch (err) {
       const msg = err instanceof Error ? redactTokenInLog(err.message, envConfig) : 'Internal server error';
-      sendJson(res, 500, { error: { message: msg } });
+      console.error(`[BestPlay Server] [req:${requestId}] unhandled error: ${msg}`);
+      sendJson(res, 500, { error: { message: msg, requestId } });
     }
   };
 }
