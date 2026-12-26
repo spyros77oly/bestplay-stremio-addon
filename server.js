@@ -22,7 +22,7 @@ const EMBEDDED_ASSETS = {
   },
   'bestplay-config_Version10.html': {
     mime: 'text/html; charset=utf-8',
-    data: Buffer.from("<!DOCTYPE html>\n<html lang=\"el\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>BestPlay Supporter Hub v12 — 6 Προφίλ · Kids Safe · RD Downloads · 4K Atmos</title>\n  <style>\n    :root {\n      --bg: #090a0f;\n      --surface: #12141e;\n      --card: #191c29;\n      --card-hover: #212638;\n      --border: #282d42;\n      --accent: #e50914;\n      --accent-hover: #f40612;\n      --accent-glow: rgba(229, 9, 20, 0.28);\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --green: #10b981;\n      --green-bg: rgba(16, 185, 129, 0.14);\n      --blue: #38bdf8;\n      --amber: #f59e0b;\n      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    }\n    [data-theme=\"oled\"] {\n      --bg: #000000; --surface: #0a0a0c; --card: #111116; --card-hover: #191922; --border: #22222d;\n      --accent: #ef4444; --accent-glow: rgba(239, 68, 68, 0.28);\n    }\n    [data-theme=\"midnight\"] {\n      --bg: #060b19; --surface: #0d162c; --card: #13203d; --card-hover: #1b2c52; --border: #243866;\n      --accent: #38bdf8; --accent-hover: #0ea5e9; --accent-glow: rgba(56, 189, 248, 0.28);\n    }\n    [data-theme=\"nordic\"] {\n      --bg: #0f1419; --surface: #161d24; --card: #1e2730; --card-hover: #27323e; --border: #313f4d;\n      --accent: #10b981; --accent-hover: #059669; --accent-glow: rgba(16, 185, 129, 0.25);\n    }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body {\n      background: var(--bg);\n      background-image: radial-gradient(circle at 90% 8%, var(--accent-glow), transparent 38%);\n      color: var(--text);\n      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n      min-height: 100vh;\n      padding: 24px 14px 48px;\n      line-height: 1.5;\n    }\n    .container { max-width: 1080px; margin: 0 auto; }\n    header {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 20px 24px;\n      margin-bottom: 18px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 14px;\n    }\n    header h1 { font-size: 1.5rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }\n    header p { color: var(--muted); font-size: 0.86rem; margin-top: 3px; }\n    .security-bar {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .sec-pill {\n      background: var(--green-bg); border: 1px solid rgba(16,185,129,0.4); color: var(--green);\n      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;\n      display: inline-flex; align-items: center; gap: 6px;\n    }\n    .sec-pill.blue { background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); color: var(--blue); }\n    .nav-tabs {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .nav-tab {\n      background: var(--surface); border: 1px solid var(--border); color: var(--muted);\n      padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 700; cursor: pointer;\n    }\n    .nav-tab.active {\n      background: var(--accent); border-color: var(--accent); color: #fff;\n      box-shadow: 0 4px 16px var(--accent-glow);\n    }\n    .panel { display: none; }\n    .panel.active { display: block; }\n    .card {\n      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;\n      padding: 20px; margin-bottom: 18px;\n    }\n    .card-title {\n      font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;\n      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;\n    }\n    .profiles-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 18px;\n    }\n    .prof-btn {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px;\n      padding: 12px; text-align: left; cursor: pointer; color: var(--text); transition: 0.15s;\n    }\n    .prof-btn:hover { background: var(--card-hover); }\n    .prof-btn.active { border-color: var(--accent); box-shadow: 0 0 18px var(--accent-glow); }\n    .prof-btn .p-top { font-weight: 800; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; }\n    .prof-btn .p-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }\n    .form-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;\n    }\n    label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }\n    input[type=\"text\"], select {\n      width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);\n      border-radius: 10px; color: var(--text); font-size: 0.9rem; outline: none;\n    }\n    input[type=\"text\"]:focus, select:focus { border-color: var(--accent); }\n    .toggle-box {\n      display: flex; align-items: center; gap: 10px; background: var(--card);\n      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; cursor: pointer;\n    }\n    .toggle-box input { width: 18px; height: 18px; accent-color: var(--accent); }\n    .cat-list { display: flex; flex-direction: column; gap: 8px; }\n    .cat-item {\n      display: flex; align-items: center; justify-content: space-between; gap: 10px;\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;\n    }\n    .cat-left { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }\n    .cat-left input { width: 17px; height: 17px; accent-color: var(--accent); }\n    .cat-actions { display: flex; gap: 6px; }\n    .mini-btn {\n      background: var(--surface); border: 1px solid var(--border); color: var(--text);\n      padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer;\n    }\n    .mini-btn:hover { background: var(--card-hover); }\n    .url-box {\n      background: #050608; border: 1px solid var(--border); border-radius: 10px;\n      padding: 12px; font-family: var(--font-mono); font-size: 0.78rem; color: #93c5fd;\n      word-break: break-all; margin: 10px 0 14px; user-select: all;\n    }\n    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }\n    .btn {\n      display: inline-flex; align-items: center; gap: 7px; padding: 11px 18px; border-radius: 10px;\n      font-size: 0.88rem; font-weight: 700; cursor: pointer; border: none; text-decoration: none;\n    }\n    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 4px 16px var(--accent-glow); }\n    .btn-app { background: #0284c7; color: #fff; }\n    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }\n    .btn-danger { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); padding: 6px 12px; font-size: 0.78rem; }\n    .dl-item {\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;\n      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;\n    }\n    .dl-name { font-weight: 700; font-size: 0.88rem; word-break: break-word; }\n    .dl-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }\n    .prog-bar { width: 140px; height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 4px; }\n    .prog-fill { height: 100%; background: var(--green); }\n    .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }\n    .theme-card {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px; padding: 14px;\n      cursor: pointer; text-align: left; color: var(--text);\n    }\n    .theme-card.active { border-color: var(--accent); }\n    .toast {\n      position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #fff;\n      padding: 12px 20px; border-radius: 10px; font-weight: 700; opacity: 0;\n      transform: translateY(30px); transition: 0.25s; pointer-events: none; z-index: 99;\n    }\n    .toast.show { opacity: 1; transform: translateY(0); }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <header>\n      <div>\n        <h1><span>🏆</span> BestPlay Supporter Hub v12</h1>\n        <p>6 Προφίλ · Kids Safe · Οργάνωση Καταλόγων · Real-Debrid Λήψεις · 4K Atmos · 100% Ελληνικοί Υπότιτλοι</p>\n      </div>\n      <div class=\"sec-pill\" id=\"rdLiveBadge\">⏳ Έλεγχος Real-Debrid...</div>\n    </header>\n\n    <div class=\"security-bar\">\n      <span class=\"sec-pill\">🔒 Ιδιωτικό Token Κλειδωμένο (403 σε αγνώστους)</span>\n      <span class=\"sec-pill\">🛡️ 100% Pure Real-Debrid HTTPS</span>\n      <span class=\"sec-pill\">🚫 0% P2P BitTorrent (Fail-Closed)</span>\n      <span class=\"sec-pill blue\">🇬🇷 Αυτόματοι Ελληνικοί Υπότιτλοι Παντού</span>\n    </div>\n\n    <div class=\"nav-tabs\">\n      <button class=\"nav-tab active\" onclick=\"showTab('profiles')\">👥 6 Προφίλ & Φίλτρα</button>\n      <button class=\"nav-tab\" onclick=\"showTab('catalogs')\">🗂️ Οργάνωση & Cinemeta</button>\n      <button class=\"nav-tab\" onclick=\"showTab('downloads')\">⬇️ Διαχείριση Λήψεων (RD)</button>\n      <button class=\"nav-tab\" onclick=\"showTab('appearance')\">🎨 Προσαρμογή Εμφάνισης</button>\n    </div>\n\n    <!-- TAB 1: 6 PROFILES + KIDS SAFE + STREAM FILTERING -->\n    <div id=\"tab-profiles\" class=\"panel active\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>👥 Επιλογή Προφίλ (Έως 6 ανεξάρτητα προφίλ)</span>\n          <button class=\"mini-btn\" onclick=\"resetProfiles()\">↺ Επαναφορά προεπιλογών</button>\n        </div>\n        <div class=\"profiles-grid\" id=\"profilesGrid\"></div>\n\n        <div class=\"form-grid\">\n          <div>\n            <label>Όνομα Προφίλ</label>\n            <input type=\"text\" id=\"profName\" oninput=\"saveActiveProfile()\" />\n          </div>\n          <div>\n            <label>🎛️ Φιλτράρισμα Ροών (Ποιότητα & Όριο GB)</label>\n            <select id=\"profQuality\" onchange=\"saveActiveProfile()\">\n              <option value=\"4k-40\">4K UHD + Dolby Vision/Atmos (≤ 40 GB · TV/Home Cinema)</option>\n              <option value=\"4k-25\">4K UHD Compact (≤ 25 GB · Γρήγορο Wi-Fi)</option>\n              <option value=\"1080p-8\">1080p Light (≤ 8 GB · Κινητό / Ταξίδι)</option>\n            </select>\n          </div>\n          <div>\n            <label>Αριθμός Streams ανά τίτλο</label>\n            <select id=\"profLimit\" onchange=\"saveActiveProfile()\">\n              <option value=\"1\">1 Μοναδικό Stream (Netflix Auto-Play)</option>\n              <option value=\"3\">3 Κορυφαία Streams [RD+]</option>\n            </select>\n          </div>\n          <div>\n            <label>🌍 Ρύθμιση Cinemeta / Περιοχή Προτεραιότητας</label>\n            <select id=\"profRegion\" onchange=\"applyRegionPreset()\">\n              <option value=\"all\">Όλες (4K Top + IMDb + Ευρωπαϊκές + Παιδικά)</option>\n              <option value=\"eu\">Ευρώπη & Τουρκία Πρώτα (Γαλλικά, Ισπανικά, Ιταλικά, Τουρκικά)</option>\n              <option value=\"us\">Διεθνείς / Hollywood 4K Atmos Πρώτα</option>\n              <option value=\"kids\">Μόνο Ασφαλή Παιδικά (Family & Animation)</option>\n            </select>\n          </div>\n        </div>\n\n        <label class=\"toggle-box\" style=\"margin-bottom:16px;\">\n          <input type=\"checkbox\" id=\"profKids\" onchange=\"saveActiveProfile()\" />\n          <span><strong>🧸 Ασφαλές Παιδικό Προφίλ (Kids Safe Mode):</strong> Εμφανίζει ΜΟΝΟ παιδικούς καταλόγους (Family/Animation) και μπλοκάρει Horror / Thriller / Crime / 18+ ακόμα και σε αναζήτηση!</span>\n        </label>\n\n        <div style=\"font-size:0.84rem; color:var(--muted); font-weight:700;\">\n          🔗 Ιδιωτικό Stremio URL για το προφίλ <strong id=\"activeProfTitle\" style=\"color:#fff;\"></strong> (Χωρίς RD Key μέσα στο URL!):\n        </div>\n        <div class=\"url-box\" id=\"profileManifestUrl\"></div>\n        <div class=\"btn-row\">\n          <a href=\"#\" id=\"btnInstallWeb\" target=\"_blank\" class=\"btn btn-primary\">🌐 1-Click Εγκατάσταση στο Stremio Web</a>\n          <a href=\"#\" id=\"btnInstallApp\" class=\"btn btn-app\">💻 Άνοιγμα σε Stremio App</a>\n          <button class=\"btn btn-ghost\" onclick=\"copyManifestUrl()\">📋 Αντιγραφή URL</button>\n        </div>\n      </div>\n    </div>\n\n    <!-- TAB 2: CATALOG ORGANIZER -->\n    <div id=\"tab-catalogs\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>🗂️ Οργάνωση Περιεχομένου (Σειρά & Εμφάνιση Καταλόγων για το ενεργό προφίλ)</span>\n          <span style=\"font-size:0.78rem; color:var(--muted);\">Ενεργοποίησε/απενεργοποίησε ή άλλαξε σειρά με ↑ ↓</span>\n        </div>\n        <div class=\"cat-list\" id=\"catalogList\"></div>\n      </div>\n    </div>\n\n    <!-- TAB 3: REAL-DEBRID DOWNLOAD MANAGER -->\n    <div id=\"tab-downloads\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>⬇️ Διαχείριση Λήψεων Real-Debrid Cloud (Offline HTTPS Downloads)</span>\n          <button class=\"mini-btn\" onclick=\"loadRdDownloads()\">🔄 Ανανέωση</button>\n        </div>\n        <p style=\"font-size:0.83rem; color:var(--muted); margin-bottom:14px;\">\n          Ό,τι παίζεις ή στέλνεις στο Real-Debrid εμφανίζεται εδώ για άμεσο, κρυπτογραφημένο HTTPS κατέβασμα (offline προβολή) χωρίς P2P!\n        </p>\n        <h4 style=\"font-size:0.9rem; margin-bottom:8px; color:var(--blue);\">📥 Έτοιμες Λήψεις (Direct HTTPS)</h4>\n        <div id=\"rdDownloadsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n        <h4 style=\"font-size:0.9rem; margin:18px 0 8px; color:var(--amber);\">☁️ Cloud Torrents / Πρόοδος Real-Debrid</h4>\n        <div id=\"rdTorrentsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n      </div>\n    </div>\n\n    <!-- TAB 4: APPEARANCE -->\n    <div id=\"tab-appearance\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\"><span>🎨 Προσαρμογή Εμφάνισης (Θέμα)</span></div>\n        <div class=\"theme-grid\">\n          <button class=\"theme-card\" id=\"th-default\" onclick=\"setTheme('default')\">\n            <strong>🔴 Netflix Crimson</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Κλασικό σκούρο cinema με κόκκινες λεπτομέρειες</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-oled\" onclick=\"setTheme('oled')\">\n            <strong>⚫ OLED Pure Black</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Απόλυτο μαύρο για OLED οθόνες & TV</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-midnight\" onclick=\"setTheme('midnight')\">\n            <strong>🔵 Midnight Ocean</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Βαθύ μπλε με cyan φωτισμό</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-nordic\" onclick=\"setTheme('nordic')\">\n            <strong>🟢 Nordic Minimal</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Ήρεμο σκανδιναβικό σκούρο με emerald accent</div>\n          </button>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"toast\" id=\"toast\"></div>\n\n  <script>\n    const ALL_CATALOGS = [\n      { id: 'bestplay_movies', label: '🎬 BestPlay · Top 4K Ταινίες' },\n      { id: 'bestplay_series', label: '📺 BestPlay · Top 4K Σειρές' },\n      { id: 'bestplay_imdb_movies', label: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες' },\n      { id: 'bestplay_imdb_series', label: '⭐ BestPlay · Κορυφαίες IMDb Σειρές' },\n      { id: 'bestplay_euro_series', label: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές' },\n      { id: 'bestplay_euro_movies', label: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος' },\n      { id: 'bestplay_kids_movies', label: '🧸 BestPlay Kids · Παιδικές Ταινίες' },\n      { id: 'bestplay_kids_series', label: '🧸 BestPlay Kids · Παιδικές Σειρές' },\n    ];\n\n    const DEFAULT_PROFILES = [\n      { id: 'p1', name: 'Κύριο (4K Atmos)', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'all', catalogs: ALL_CATALOGS.map(c => c.id), isDefault: true },\n      { id: 'p2', name: 'Ευρωπαϊκά & Τουρκικά', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'eu', catalogs: ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'] },\n      { id: 'p3', name: 'Σαλόνι TV (Zero-Buf)', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_imdb_movies','bestplay_euro_series'] },\n      { id: 'p4', name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: true, region: 'kids', catalogs: ['bestplay_kids_movies','bestplay_kids_series'] },\n      { id: 'p5', name: 'Κινητό / Ταξίδι', maxRes: '1080p', maxSizeGb: 8, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_euro_series'] },\n      { id: 'p6', name: 'Επισκέπτης', maxRes: '1080p', maxSizeGb: 15, limit: 1, kidsOnly: false, region: 'us', catalogs: ['bestplay_movies','bestplay_imdb_movies','bestplay_series'] },\n    ];\n\n    function getAuthBase() {\n      const origin = (window.location.origin && /^https?:/i.test(window.location.origin))\n        ? window.location.origin\n        : 'https://bestplay-stremio-addon-6wqo.onrender.com';\n      const m = String(window.location.pathname || '').match(/^\\/k\\/([^/]+)/);\n      return m ? origin + '/k/' + m[1] : origin;\n    }\n\n    let profiles = (() => {\n      try {\n        const saved = JSON.parse(localStorage.getItem('bestplay_v12_profiles') || 'null');\n        if (Array.isArray(saved) && saved.length === 6) return saved;\n      } catch {}\n      return JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n    })();\n    let activeIdx = 0;\n\n    function toast(msg) {\n      const el = document.getElementById('toast');\n      el.textContent = msg;\n      el.classList.add('show');\n      setTimeout(() => el.classList.remove('show'), 2400);\n    }\n\n    function encodeProfileSegment(p) {\n      if (p.id === 'p1' && !p.kidsOnly && p.maxRes === '4k' && p.maxSizeGb === 40 && p.limit === 1 && p.catalogs.join(',') === ALL_CATALOGS.map(c => c.id).join(',')) {\n        return '';\n      }\n      const payload = { id: p.id, n: p.name, k: p.kidsOnly ? 1 : 0, r: p.maxRes, s: p.maxSizeGb, l: p.limit, g: p.region, c: p.catalogs };\n      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))\n        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n      return 'p_' + b64;\n    }\n\n    function getProfileManifestUrl(p) {\n      const base = getAuthBase();\n      const seg = encodeProfileSegment(p);\n      return seg ? `${base}/${seg}/manifest.json` : `${base}/manifest.json`;\n    }\n\n    function showTab(name) {\n      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));\n      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));\n      document.getElementById('tab-' + name).classList.add('active');\n      const idx = { profiles: 0, catalogs: 1, downloads: 2, appearance: 3 }[name] || 0;\n      document.querySelectorAll('.nav-tab')[idx].classList.add('active');\n      if (name === 'downloads') loadRdDownloads();\n    }\n\n    function renderProfiles() {\n      const grid = document.getElementById('profilesGrid');\n      grid.innerHTML = '';\n      profiles.forEach((p, idx) => {\n        const btn = document.createElement('button');\n        btn.className = 'prof-btn' + (idx === activeIdx ? ' active' : '');\n        btn.onclick = () => { activeIdx = idx; renderAll(); };\n        btn.innerHTML = `<div class=\"p-top\"><span>${idx + 1}. ${p.name}</span><span>${p.kidsOnly ? '🧸' : p.maxRes === '4k' ? '4K' : 'HD'}</span></div>\n          <div class=\"p-sub\">${p.kidsOnly ? 'Kids Safe Only' : `${p.maxRes.toUpperCase()} ≤${p.maxSizeGb}GB · ${p.limit} Stream`}</div>`;\n        grid.appendChild(btn);\n      });\n    }\n\n    function renderProfileForm() {\n      const p = profiles[activeIdx];\n      document.getElementById('profName').value = p.name;\n      const qKey = p.maxRes === '1080p' ? '1080p-8' : (p.maxSizeGb <= 25 ? '4k-25' : '4k-40');\n      document.getElementById('profQuality').value = qKey;\n      document.getElementById('profLimit').value = String(p.limit || 1);\n      document.getElementById('profRegion').value = p.kidsOnly ? 'kids' : (p.region || 'all');\n      document.getElementById('profKids').checked = Boolean(p.kidsOnly);\n      document.getElementById('activeProfTitle').textContent = p.name;\n\n      const url = getProfileManifestUrl(p);\n      document.getElementById('profileManifestUrl').textContent = url;\n      document.getElementById('btnInstallWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(url);\n      document.getElementById('btnInstallApp').href = url.replace(/^https?:\\/\\//i, 'stremio://');\n    }\n\n    function renderCatalogOrganizer() {\n      const p = profiles[activeIdx];\n      const list = document.getElementById('catalogList');\n      list.innerHTML = '';\n      const activeIds = p.kidsOnly ? ['bestplay_kids_movies', 'bestplay_kids_series'] : p.catalogs;\n      const ordered = [...activeIds, ...ALL_CATALOGS.map(c => c.id).filter(id => !activeIds.includes(id))];\n      ordered.forEach((id) => {\n        const meta = ALL_CATALOGS.find(c => c.id === id);\n        if (!meta) return;\n        const enabled = activeIds.includes(id);\n        const disabledForKids = p.kidsOnly && !id.includes('kids');\n        const row = document.createElement('div');\n        row.className = 'cat-item';\n        row.style.opacity = disabledForKids ? '0.45' : '1';\n        row.innerHTML = `\n          <label class=\"cat-left\">\n            <input type=\"checkbox\" ${enabled ? 'checked' : ''} ${disabledForKids ? 'disabled' : ''} onchange=\"toggleCatalog('${id}', this.checked)\" />\n            <span>${meta.label}</span>\n          </label>\n          <div class=\"cat-actions\">\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', -1)\">↑</button>\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', 1)\">↓</button>\n          </div>`;\n        list.appendChild(row);\n      });\n    }\n\n    function persist() {\n      localStorage.setItem('bestplay_v12_profiles', JSON.stringify(profiles));\n    }\n\n    function saveActiveProfile() {\n      const p = profiles[activeIdx];\n      p.name = document.getElementById('profName').value.trim() || ('Προφίλ ' + (activeIdx + 1));\n      const q = document.getElementById('profQuality').value;\n      if (q === '1080p-8') { p.maxRes = '1080p'; p.maxSizeGb = 8; }\n      else if (q === '4k-25') { p.maxRes = '4k'; p.maxSizeGb = 25; }\n      else { p.maxRes = '4k'; p.maxSizeGb = 40; }\n      p.limit = Number(document.getElementById('profLimit').value) || 1;\n      p.kidsOnly = document.getElementById('profKids').checked;\n      if (p.kidsOnly) {\n        p.region = 'kids';\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      }\n      persist();\n      renderAll();\n    }\n\n    function applyRegionPreset() {\n      const p = profiles[activeIdx];\n      const reg = document.getElementById('profRegion').value;\n      p.region = reg;\n      if (reg === 'kids') {\n        p.kidsOnly = true;\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      } else {\n        p.kidsOnly = false;\n        if (reg === 'eu') p.catalogs = ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'];\n        else if (reg === 'us') p.catalogs = ['bestplay_movies','bestplay_imdb_movies','bestplay_series','bestplay_imdb_series'];\n        else p.catalogs = ALL_CATALOGS.map(c => c.id);\n      }\n      persist();\n      renderAll();\n    }\n\n    function toggleCatalog(id, checked) {\n      const p = profiles[activeIdx];\n      if (checked && !p.catalogs.includes(id)) p.catalogs.push(id);\n      if (!checked && p.catalogs.length > 1) p.catalogs = p.catalogs.filter(x => x !== id);\n      persist();\n      renderAll();\n    }\n\n    function moveCatalog(id, dir) {\n      const p = profiles[activeIdx];\n      const idx = p.catalogs.indexOf(id);\n      const next = idx + dir;\n      if (idx < 0 || next < 0 || next >= p.catalogs.length) return;\n      [p.catalogs[idx], p.catalogs[next]] = [p.catalogs[next], p.catalogs[idx]];\n      persist();\n      renderAll();\n    }\n\n    function resetProfiles() {\n      profiles = JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n      activeIdx = 0;\n      persist();\n      renderAll();\n      toast('✅ Επαναφορά 6 προφίλ ολοκληρώθηκε!');\n    }\n\n    function copyManifestUrl() {\n      navigator.clipboard.writeText(document.getElementById('profileManifestUrl').textContent)\n        .then(() => toast('✅ Το ιδιωτικό Stremio URL αντιγράφηκε!'));\n    }\n\n    function formatBytes(b) {\n      if (!b || b <= 0) return '—';\n      if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';\n      return Math.round(b / 1024 ** 2) + ' MB';\n    }\n\n    async function loadRdStatus() {\n      try {\n        const r = await fetch(getAuthBase() + '/api/rd/status');\n        const j = await r.json();\n        const badge = document.getElementById('rdLiveBadge');\n        if (j.ok && j.premium) {\n          badge.textContent = `🟢 Real-Debrid Premium Ενεργό (${j.premiumDays} ημέρες)`;\n        } else {\n          badge.textContent = '⚠️ Έλεγχος Real-Debrid';\n        }\n      } catch {}\n    }\n\n    async function loadRdDownloads() {\n      const dlEl = document.getElementById('rdDownloadsList');\n      const trEl = document.getElementById('rdTorrentsList');\n      dlEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση Real-Debrid Cloud...</div>';\n      trEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση ενεργών Cloud Torrents...</div>';\n      try {\n        const [dRes, tRes] = await Promise.all([\n          fetch(getAuthBase() + '/api/rd/downloads').then(r => r.json()),\n          fetch(getAuthBase() + '/api/rd/torrents').then(r => r.json()),\n        ]);\n        const dls = Array.isArray(dRes.downloads) ? dRes.downloads : [];\n        dlEl.innerHTML = dls.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Δεν υπάρχουν πρόσφατες λήψεις ακόμα.</div>'\n          : dls.map(d => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${d.filename || 'Αρχείο RD'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(d.filesize)} · 🔒 HTTPS Real-Debrid CDN</div>\n              </div>\n              <div class=\"btn-row\">\n                <a href=\"${d.download}\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"btn btn-primary\" style=\"padding:7px 14px; font-size:0.8rem;\">📥 Λήψη (HTTPS)</a>\n                <button class=\"btn btn-danger\" onclick=\"deleteRdDownload('${d.id}')\">🗑️</button>\n              </div>\n            </div>`).join('');\n\n        const trs = Array.isArray(tRes.torrents) ? tRes.torrents : [];\n        trEl.innerHTML = trs.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Κανένα ενεργό cloud torrent.</div>'\n          : trs.map(t => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${t.filename || 'Cloud Item'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(t.bytes)} · Κατάσταση: <strong>${t.status}</strong> (${t.progress}%)</div>\n                <div class=\"prog-bar\"><div class=\"prog-fill\" style=\"width:${Math.min(100, t.progress || 0)}%\"></div></div>\n              </div>\n            </div>`).join('');\n      } catch {\n        dlEl.innerHTML = '<div style=\"color:#f87171;\">Αδυναμία φόρτωσης Real-Debrid API.</div>';\n      }\n    }\n\n    async function deleteRdDownload(id) {\n      await fetch(getAuthBase() + '/api/rd/downloads/' + encodeURIComponent(id), { method: 'DELETE' });\n      toast('🗑️ Διαγράφηκε από τις λήψεις Real-Debrid');\n      loadRdDownloads();\n    }\n\n    function setTheme(name) {\n      if (name === 'default') document.documentElement.removeAttribute('data-theme');\n      else document.documentElement.setAttribute('data-theme', name);\n      localStorage.setItem('bestplay_v12_theme', name);\n      document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));\n      const active = document.getElementById('th-' + name);\n      if (active) active.classList.add('active');\n    }\n\n    function renderAll() {\n      renderProfiles();\n      renderProfileForm();\n      renderCatalogOrganizer();\n    }\n\n    window.addEventListener('DOMContentLoaded', () => {\n      setTheme(localStorage.getItem('bestplay_v12_theme') || 'default');\n      renderAll();\n      loadRdStatus();\n    });\n  </script>\n</body>\n</html>\n", 'utf8'),
+    data: Buffer.from("<!DOCTYPE html>\n<html lang=\"el\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>BestPlay Supporter Hub v12 — 6 Προφίλ · Kids Safe · RD Downloads · 4K Atmos</title>\n  <style>\n    :root {\n      --bg: #090a0f;\n      --surface: #12141e;\n      --card: #191c29;\n      --card-hover: #212638;\n      --border: #282d42;\n      --accent: #e50914;\n      --accent-hover: #f40612;\n      --accent-glow: rgba(229, 9, 20, 0.28);\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --green: #10b981;\n      --green-bg: rgba(16, 185, 129, 0.14);\n      --blue: #38bdf8;\n      --amber: #f59e0b;\n      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    }\n    [data-theme=\"oled\"] {\n      --bg: #000000; --surface: #0a0a0c; --card: #111116; --card-hover: #191922; --border: #22222d;\n      --accent: #ef4444; --accent-glow: rgba(239, 68, 68, 0.28);\n    }\n    [data-theme=\"midnight\"] {\n      --bg: #060b19; --surface: #0d162c; --card: #13203d; --card-hover: #1b2c52; --border: #243866;\n      --accent: #38bdf8; --accent-hover: #0ea5e9; --accent-glow: rgba(56, 189, 248, 0.28);\n    }\n    [data-theme=\"nordic\"] {\n      --bg: #0f1419; --surface: #161d24; --card: #1e2730; --card-hover: #27323e; --border: #313f4d;\n      --accent: #10b981; --accent-hover: #059669; --accent-glow: rgba(16, 185, 129, 0.25);\n    }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body {\n      background: var(--bg);\n      background-image: radial-gradient(circle at 90% 8%, var(--accent-glow), transparent 38%);\n      color: var(--text);\n      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n      min-height: 100vh;\n      padding: 24px 14px 48px;\n      line-height: 1.5;\n    }\n    .container { max-width: 1080px; margin: 0 auto; }\n    header {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 20px 24px;\n      margin-bottom: 18px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 14px;\n    }\n    header h1 { font-size: 1.5rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }\n    header p { color: var(--muted); font-size: 0.86rem; margin-top: 3px; }\n    .security-bar {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .sec-pill {\n      background: var(--green-bg); border: 1px solid rgba(16,185,129,0.4); color: var(--green);\n      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;\n      display: inline-flex; align-items: center; gap: 6px;\n    }\n    .sec-pill.blue { background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); color: var(--blue); }\n    .nav-tabs {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .nav-tab {\n      background: var(--surface); border: 1px solid var(--border); color: var(--muted);\n      padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 700; cursor: pointer;\n    }\n    .nav-tab.active {\n      background: var(--accent); border-color: var(--accent); color: #fff;\n      box-shadow: 0 4px 16px var(--accent-glow);\n    }\n    .panel { display: none; }\n    .panel.active { display: block; }\n    .card {\n      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;\n      padding: 20px; margin-bottom: 18px;\n    }\n    .card-title {\n      font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;\n      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;\n    }\n    .profiles-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 18px;\n    }\n    .prof-btn {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px;\n      padding: 12px; text-align: left; cursor: pointer; color: var(--text); transition: 0.15s;\n    }\n    .prof-btn:hover { background: var(--card-hover); }\n    .prof-btn.active { border-color: var(--accent); box-shadow: 0 0 18px var(--accent-glow); }\n    .prof-btn .p-top { font-weight: 800; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; }\n    .prof-btn .p-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }\n    .form-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;\n    }\n    label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }\n    input[type=\"text\"], select {\n      width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);\n      border-radius: 10px; color: var(--text); font-size: 0.9rem; outline: none;\n    }\n    input[type=\"text\"]:focus, select:focus { border-color: var(--accent); }\n    .toggle-box {\n      display: flex; align-items: center; gap: 10px; background: var(--card);\n      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; cursor: pointer;\n    }\n    .toggle-box input { width: 18px; height: 18px; accent-color: var(--accent); }\n    .cat-list { display: flex; flex-direction: column; gap: 8px; }\n    .cat-item {\n      display: flex; align-items: center; justify-content: space-between; gap: 10px;\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;\n    }\n    .cat-left { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }\n    .cat-left input { width: 17px; height: 17px; accent-color: var(--accent); }\n    .cat-actions { display: flex; gap: 6px; }\n    .mini-btn {\n      background: var(--surface); border: 1px solid var(--border); color: var(--text);\n      padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer;\n    }\n    .mini-btn:hover { background: var(--card-hover); }\n    .url-box {\n      background: #050608; border: 1px solid var(--border); border-radius: 10px;\n      padding: 12px; font-family: var(--font-mono); font-size: 0.78rem; color: #93c5fd;\n      word-break: break-all; margin: 10px 0 14px; user-select: all;\n    }\n    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }\n    .btn {\n      display: inline-flex; align-items: center; gap: 7px; padding: 11px 18px; border-radius: 10px;\n      font-size: 0.88rem; font-weight: 700; cursor: pointer; border: none; text-decoration: none;\n    }\n    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 4px 16px var(--accent-glow); }\n    .btn-app { background: #0284c7; color: #fff; }\n    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }\n    .btn-danger { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); padding: 6px 12px; font-size: 0.78rem; }\n    .dl-item {\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;\n      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;\n    }\n    .dl-name { font-weight: 700; font-size: 0.88rem; word-break: break-word; }\n    .dl-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }\n    .prog-bar { width: 140px; height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 4px; }\n    .prog-fill { height: 100%; background: var(--green); }\n    .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }\n    .theme-card {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px; padding: 14px;\n      cursor: pointer; text-align: left; color: var(--text);\n    }\n    .theme-card.active { border-color: var(--accent); }\n    .toast {\n      position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #fff;\n      padding: 12px 20px; border-radius: 10px; font-weight: 700; opacity: 0;\n      transform: translateY(30px); transition: 0.25s; pointer-events: none; z-index: 99;\n    }\n    .toast.show { opacity: 1; transform: translateY(0); }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <header>\n      <div>\n        <h1><span>🏆</span> BestPlay Supporter Hub v12</h1>\n        <p>6 Προφίλ · Kids Safe · Οργάνωση Καταλόγων · Real-Debrid Λήψεις · 4K Atmos · 100% Ελληνικοί Υπότιτλοι</p>\n      </div>\n      <div class=\"sec-pill\" id=\"rdLiveBadge\">⏳ Έλεγχος Real-Debrid...</div>\n    </header>\n\n    <div class=\"security-bar\">\n      <span class=\"sec-pill\">🔒 Ιδιωτικό Token Κλειδωμένο (403 σε αγνώστους)</span>\n      <span class=\"sec-pill\">🛡️ 100% Pure Real-Debrid HTTPS</span>\n      <span class=\"sec-pill\">🚫 0% P2P BitTorrent (Fail-Closed)</span>\n      <span class=\"sec-pill blue\">🇬🇷 Αυτόματοι Ελληνικοί Υπότιτλοι Παντού</span>\n    </div>\n\n    <div class=\"nav-tabs\">\n      <button class=\"nav-tab active\" onclick=\"showTab('profiles')\">👥 6 Προφίλ & Φίλτρα</button>\n      <button class=\"nav-tab\" onclick=\"showTab('catalogs')\">🗂️ Οργάνωση & Cinemeta</button>\n      <button class=\"nav-tab\" onclick=\"showTab('downloads')\">⬇️ Διαχείριση Λήψεων (RD)</button>\n      <button class=\"nav-tab\" onclick=\"showTab('appearance')\">🎨 Προσαρμογή Εμφάνισης</button>\n    </div>\n\n    <!-- TAB 1: 6 PROFILES + KIDS SAFE + STREAM FILTERING -->\n    <div id=\"tab-profiles\" class=\"panel active\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>👥 Επιλογή Προφίλ (Έως 6 ανεξάρτητα προφίλ)</span>\n          <button class=\"mini-btn\" onclick=\"resetProfiles()\">↺ Επαναφορά προεπιλογών</button>\n        </div>\n        <div class=\"profiles-grid\" id=\"profilesGrid\"></div>\n\n        <div class=\"form-grid\">\n          <div>\n            <label>Όνομα Προφίλ</label>\n            <input type=\"text\" id=\"profName\" oninput=\"saveActiveProfile()\" />\n          </div>\n          <div>\n            <label>🎛️ Φιλτράρισμα Ροών (Ποιότητα & Όριο GB)</label>\n            <select id=\"profQuality\" onchange=\"saveActiveProfile()\">\n              <option value=\"4k-40\">4K UHD + Dolby Vision/Atmos (≤ 40 GB · TV/Home Cinema)</option>\n              <option value=\"4k-25\">4K UHD Compact (≤ 25 GB · Γρήγορο Wi-Fi)</option>\n              <option value=\"1080p-8\">1080p Light (≤ 8 GB · Κινητό / Ταξίδι)</option>\n            </select>\n          </div>\n          <div>\n            <label>Αριθμός Streams ανά τίτλο</label>\n            <select id=\"profLimit\" onchange=\"saveActiveProfile()\">\n              <option value=\"1\">1 Μοναδικό Stream (Netflix Auto-Play)</option>\n              <option value=\"3\">3 Κορυφαία Streams [RD+]</option>\n            </select>\n          </div>\n          <div>\n            <label>🌍 Ρύθμιση Cinemeta / Περιοχή Προτεραιότητας</label>\n            <select id=\"profRegion\" onchange=\"applyRegionPreset()\">\n              <option value=\"all\">Όλες (4K Top + IMDb + Ευρωπαϊκές + Παιδικά)</option>\n              <option value=\"eu\">Ευρώπη & Τουρκία Πρώτα (Γαλλικά, Ισπανικά, Ιταλικά, Τουρκικά)</option>\n              <option value=\"us\">Διεθνείς / Hollywood 4K Atmos Πρώτα</option>\n              <option value=\"kids\">Μόνο Ασφαλή Παιδικά (Family & Animation)</option>\n            </select>\n          </div>\n        </div>\n\n        <label class=\"toggle-box\" style=\"margin-bottom:16px;\">\n          <input type=\"checkbox\" id=\"profKids\" onchange=\"saveActiveProfile()\" />\n          <span><strong>🧸 Ασφαλές Παιδικό Προφίλ (Kids Safe Mode):</strong> Εμφανίζει ΜΟΝΟ παιδικούς καταλόγους (Family/Animation) και μπλοκάρει Horror / Thriller / Crime / 18+ ακόμα και σε αναζήτηση!</span>\n        </label>\n\n        <div style=\"font-size:0.84rem; color:var(--muted); font-weight:700;\">\n          🔗 Ιδιωτικό Stremio URL για το προφίλ <strong id=\"activeProfTitle\" style=\"color:#fff;\"></strong> (Χωρίς RD Key μέσα στο URL!):\n        </div>\n        <div class=\"url-box\" id=\"profileManifestUrl\"></div>\n        <div class=\"btn-row\">\n          <a href=\"#\" id=\"btnInstallWeb\" target=\"_blank\" class=\"btn btn-primary\">🌐 1-Click Εγκατάσταση στο Stremio Web</a>\n          <a href=\"#\" id=\"btnInstallApp\" class=\"btn btn-app\">💻 Άνοιγμα σε Stremio App</a>\n          <button class=\"btn btn-ghost\" onclick=\"sealActiveProfile()\">🔐 Κρυπτογράφηση Link (AES-256-GCM)</button>\n          <button class=\"btn btn-ghost\" onclick=\"copyManifestUrl()\">📋 Αντιγραφή URL</button>\n        </div>\n      </div>\n    </div>\n\n    <!-- TAB 2: CATALOG ORGANIZER -->\n    <div id=\"tab-catalogs\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>🗂️ Οργάνωση Περιεχομένου (Σειρά & Εμφάνιση Καταλόγων για το ενεργό προφίλ)</span>\n          <span style=\"font-size:0.78rem; color:var(--muted);\">Ενεργοποίησε/απενεργοποίησε ή άλλαξε σειρά με ↑ ↓</span>\n        </div>\n        <div class=\"cat-list\" id=\"catalogList\"></div>\n      </div>\n    </div>\n\n    <!-- TAB 3: REAL-DEBRID DOWNLOAD MANAGER -->\n    <div id=\"tab-downloads\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>⬇️ Διαχείριση Λήψεων Real-Debrid Cloud (Offline HTTPS Downloads)</span>\n          <button class=\"mini-btn\" onclick=\"loadRdDownloads()\">🔄 Ανανέωση</button>\n        </div>\n        <p style=\"font-size:0.83rem; color:var(--muted); margin-bottom:14px;\">\n          Ό,τι παίζεις ή στέλνεις στο Real-Debrid εμφανίζεται εδώ για άμεσο, κρυπτογραφημένο HTTPS κατέβασμα (offline προβολή) χωρίς P2P!\n        </p>\n        <h4 style=\"font-size:0.9rem; margin-bottom:8px; color:var(--blue);\">📥 Έτοιμες Λήψεις (Direct HTTPS)</h4>\n        <div id=\"rdDownloadsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n        <h4 style=\"font-size:0.9rem; margin:18px 0 8px; color:var(--amber);\">☁️ Cloud Torrents / Πρόοδος Real-Debrid</h4>\n        <div id=\"rdTorrentsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n      </div>\n    </div>\n\n    <!-- TAB 4: APPEARANCE -->\n    <div id=\"tab-appearance\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\"><span>🎨 Προσαρμογή Εμφάνισης (Θέμα)</span></div>\n        <div class=\"theme-grid\">\n          <button class=\"theme-card\" id=\"th-default\" onclick=\"setTheme('default')\">\n            <strong>🔴 Netflix Crimson</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Κλασικό σκούρο cinema με κόκκινες λεπτομέρειες</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-oled\" onclick=\"setTheme('oled')\">\n            <strong>⚫ OLED Pure Black</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Απόλυτο μαύρο για OLED οθόνες & TV</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-midnight\" onclick=\"setTheme('midnight')\">\n            <strong>🔵 Midnight Ocean</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Βαθύ μπλε με cyan φωτισμό</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-nordic\" onclick=\"setTheme('nordic')\">\n            <strong>🟢 Nordic Minimal</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Ήρεμο σκανδιναβικό σκούρο με emerald accent</div>\n          </button>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"toast\" id=\"toast\"></div>\n\n  <script>\n    const ALL_CATALOGS = [\n      { id: 'bestplay_trending_movies', label: '🔥 BestPlay · Trending & Νέες Κυκλοφορίες (Ταινίες)' },\n      { id: 'bestplay_trending_series', label: '🔥 BestPlay · Trending & Νέες Κυκλοφορίες (Σειρές)' },\n      { id: 'bestplay_movies', label: '🎬 BestPlay · Top 4K Ταινίες' },\n      { id: 'bestplay_series', label: '📺 BestPlay · Top 4K Σειρές' },\n      { id: 'bestplay_greek_catalog', label: '🇬🇷 BestPlay · Ελληνικές Ταινίες & Σειρές' },\n      { id: 'bestplay_turkish_series', label: '🇹🇷 BestPlay · Τουρκικές Σειρές' },\n      { id: 'bestplay_netflix_movies', label: '🔴 BestPlay · Netflix Ταινίες' },\n      { id: 'bestplay_netflix_series', label: '🔴 BestPlay · Netflix Σειρές' },\n      { id: 'bestplay_hbomax_movies', label: '🟣 BestPlay · HBO Max Ταινίες' },\n      { id: 'bestplay_hbomax_series', label: '🟣 BestPlay · HBO Max Σειρές' },\n      { id: 'bestplay_disney_movies', label: '🏰 BestPlay · Disney+ Ταινίες' },\n      { id: 'bestplay_disney_series', label: '🏰 BestPlay · Disney+ Σειρές' },\n      { id: 'bestplay_apple_movies', label: ' BestPlay · Apple TV+ Ταινίες' },\n      { id: 'bestplay_apple_series', label: ' BestPlay · Apple TV+ Σειρές' },\n      { id: 'bestplay_prime_movies', label: '🔵 BestPlay · Prime Video Ταινίες' },\n      { id: 'bestplay_prime_series', label: '🔵 BestPlay · Prime Video Σειρές' },\n      { id: 'bestplay_imdb_movies', label: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες' },\n      { id: 'bestplay_imdb_series', label: '⭐ BestPlay · Κορυφαίες IMDb Σειρές' },\n      { id: 'bestplay_euro_series', label: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές' },\n      { id: 'bestplay_euro_movies', label: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος' },\n      { id: 'bestplay_kids_movies', label: '🧸 BestPlay Kids · Παιδικές Ταινίες' },\n      { id: 'bestplay_kids_series', label: '🧸 BestPlay Kids · Παιδικές Σειρές' },\n    ];\n\n    const DEFAULT_PROFILES = [\n      { id: 'p1', name: 'Κύριο (4K Atmos)', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'all', catalogs: ALL_CATALOGS.map(c => c.id), isDefault: true },\n      { id: 'p2', name: 'Ευρωπαϊκά & Τουρκικά', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'eu', catalogs: ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'] },\n      { id: 'p3', name: 'Σαλόνι TV (Zero-Buf)', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_imdb_movies','bestplay_euro_series'] },\n      { id: 'p4', name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: true, region: 'kids', catalogs: ['bestplay_kids_movies','bestplay_kids_series'] },\n      { id: 'p5', name: 'Κινητό / Ταξίδι', maxRes: '1080p', maxSizeGb: 8, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_euro_series'] },\n      { id: 'p6', name: 'Επισκέπτης', maxRes: '1080p', maxSizeGb: 15, limit: 1, kidsOnly: false, region: 'us', catalogs: ['bestplay_movies','bestplay_imdb_movies','bestplay_series'] },\n    ];\n\n    function getAuthBase() {\n      const origin = (window.location.origin && /^https?:/i.test(window.location.origin))\n        ? window.location.origin\n        : 'https://bestplay-stremio-addon-6wqo.onrender.com';\n      const p = String(window.location.pathname || '');\n      const m = p.match(/^\\/k\\/([^/]+)/);\n      if (m) return origin + '/k/' + m[1];\n      const s = p.match(/^\\/(bp1\\.[A-Za-z0-9_-]+)/);\n      return s ? origin + '/' + s[1] : origin;\n    }\n\n    let profiles = (() => {\n      try {\n        const saved = JSON.parse(localStorage.getItem('bestplay_v12_profiles') || 'null');\n        if (Array.isArray(saved) && saved.length === 6) return saved;\n      } catch {}\n      return JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n    })();\n    let activeIdx = 0;\n\n    function toast(msg) {\n      const el = document.getElementById('toast');\n      el.textContent = msg;\n      el.classList.add('show');\n      setTimeout(() => el.classList.remove('show'), 2400);\n    }\n\n    function encodeProfileSegment(p) {\n      if (p.id === 'p1' && !p.kidsOnly && p.maxRes === '4k' && p.maxSizeGb === 40 && p.limit === 1 && p.catalogs.join(',') === ALL_CATALOGS.map(c => c.id).join(',')) {\n        return '';\n      }\n      const payload = { id: p.id, n: p.name, k: p.kidsOnly ? 1 : 0, r: p.maxRes, s: p.maxSizeGb, l: p.limit, g: p.region, c: p.catalogs };\n      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))\n        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n      return 'p_' + b64;\n    }\n\n    function getProfileManifestUrl(p) {\n      const base = getAuthBase();\n      const seg = encodeProfileSegment(p);\n      return seg ? `${base}/${seg}/manifest.json` : `${base}/manifest.json`;\n    }\n\n    function showTab(name) {\n      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));\n      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));\n      document.getElementById('tab-' + name).classList.add('active');\n      const idx = { profiles: 0, catalogs: 1, downloads: 2, appearance: 3 }[name] || 0;\n      document.querySelectorAll('.nav-tab')[idx].classList.add('active');\n      if (name === 'downloads') loadRdDownloads();\n    }\n\n    function renderProfiles() {\n      const grid = document.getElementById('profilesGrid');\n      grid.innerHTML = '';\n      profiles.forEach((p, idx) => {\n        const btn = document.createElement('button');\n        btn.className = 'prof-btn' + (idx === activeIdx ? ' active' : '');\n        btn.onclick = () => { activeIdx = idx; renderAll(); };\n        btn.innerHTML = `<div class=\"p-top\"><span>${idx + 1}. ${p.name}</span><span>${p.kidsOnly ? '🧸' : p.maxRes === '4k' ? '4K' : 'HD'}</span></div>\n          <div class=\"p-sub\">${p.kidsOnly ? 'Kids Safe Only' : `${p.maxRes.toUpperCase()} ≤${p.maxSizeGb}GB · ${p.limit} Stream`}</div>`;\n        grid.appendChild(btn);\n      });\n    }\n\n    function renderProfileForm() {\n      const p = profiles[activeIdx];\n      document.getElementById('profName').value = p.name;\n      const qKey = p.maxRes === '1080p' ? '1080p-8' : (p.maxSizeGb <= 25 ? '4k-25' : '4k-40');\n      document.getElementById('profQuality').value = qKey;\n      document.getElementById('profLimit').value = String(p.limit || 1);\n      document.getElementById('profRegion').value = p.kidsOnly ? 'kids' : (p.region || 'all');\n      document.getElementById('profKids').checked = Boolean(p.kidsOnly);\n      document.getElementById('activeProfTitle').textContent = p.name;\n\n      const url = getProfileManifestUrl(p);\n      document.getElementById('profileManifestUrl').textContent = url;\n      document.getElementById('btnInstallWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(url);\n      document.getElementById('btnInstallApp').href = url.replace(/^https?:\\/\\//i, 'stremio://');\n    }\n\n    function renderCatalogOrganizer() {\n      const p = profiles[activeIdx];\n      const list = document.getElementById('catalogList');\n      list.innerHTML = '';\n      const activeIds = p.kidsOnly ? ['bestplay_kids_movies', 'bestplay_kids_series'] : p.catalogs;\n      const ordered = [...activeIds, ...ALL_CATALOGS.map(c => c.id).filter(id => !activeIds.includes(id))];\n      ordered.forEach((id) => {\n        const meta = ALL_CATALOGS.find(c => c.id === id);\n        if (!meta) return;\n        const enabled = activeIds.includes(id);\n        const disabledForKids = p.kidsOnly && !id.includes('kids');\n        const row = document.createElement('div');\n        row.className = 'cat-item';\n        row.style.opacity = disabledForKids ? '0.45' : '1';\n        row.innerHTML = `\n          <label class=\"cat-left\">\n            <input type=\"checkbox\" ${enabled ? 'checked' : ''} ${disabledForKids ? 'disabled' : ''} onchange=\"toggleCatalog('${id}', this.checked)\" />\n            <span>${meta.label}</span>\n          </label>\n          <div class=\"cat-actions\">\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', -1)\">↑</button>\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', 1)\">↓</button>\n          </div>`;\n        list.appendChild(row);\n      });\n    }\n\n    function persist() {\n      localStorage.setItem('bestplay_v12_profiles', JSON.stringify(profiles));\n    }\n\n    function saveActiveProfile() {\n      const p = profiles[activeIdx];\n      p.name = document.getElementById('profName').value.trim() || ('Προφίλ ' + (activeIdx + 1));\n      const q = document.getElementById('profQuality').value;\n      if (q === '1080p-8') { p.maxRes = '1080p'; p.maxSizeGb = 8; }\n      else if (q === '4k-25') { p.maxRes = '4k'; p.maxSizeGb = 25; }\n      else { p.maxRes = '4k'; p.maxSizeGb = 40; }\n      p.limit = Number(document.getElementById('profLimit').value) || 1;\n      p.kidsOnly = document.getElementById('profKids').checked;\n      if (p.kidsOnly) {\n        p.region = 'kids';\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      }\n      persist();\n      renderAll();\n    }\n\n    function applyRegionPreset() {\n      const p = profiles[activeIdx];\n      const reg = document.getElementById('profRegion').value;\n      p.region = reg;\n      if (reg === 'kids') {\n        p.kidsOnly = true;\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      } else {\n        p.kidsOnly = false;\n        if (reg === 'eu') p.catalogs = ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'];\n        else if (reg === 'us') p.catalogs = ['bestplay_movies','bestplay_imdb_movies','bestplay_series','bestplay_imdb_series'];\n        else p.catalogs = ALL_CATALOGS.map(c => c.id);\n      }\n      persist();\n      renderAll();\n    }\n\n    function toggleCatalog(id, checked) {\n      const p = profiles[activeIdx];\n      if (checked && !p.catalogs.includes(id)) p.catalogs.push(id);\n      if (!checked && p.catalogs.length > 1) p.catalogs = p.catalogs.filter(x => x !== id);\n      persist();\n      renderAll();\n    }\n\n    function moveCatalog(id, dir) {\n      const p = profiles[activeIdx];\n      const idx = p.catalogs.indexOf(id);\n      const next = idx + dir;\n      if (idx < 0 || next < 0 || next >= p.catalogs.length) return;\n      [p.catalogs[idx], p.catalogs[next]] = [p.catalogs[next], p.catalogs[idx]];\n      persist();\n      renderAll();\n    }\n\n    function resetProfiles() {\n      profiles = JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n      activeIdx = 0;\n      persist();\n      renderAll();\n      toast('✅ Επαναφορά 6 προφίλ ολοκληρώθηκε!');\n    }\n\n    async function sealActiveProfile() {\n      const p = profiles[activeIdx];\n      const payload = { id: p.id, n: p.name, k: p.kidsOnly ? 1 : 0, r: p.maxRes, s: p.maxSizeGb, l: p.limit, g: p.region, c: p.catalogs };\n      try {\n        const res = await fetch(getAuthBase() + '/api/config/seal', {\n          method: 'POST',\n          headers: { 'Content-Type': 'application/json' },\n          body: JSON.stringify(payload),\n        });\n        const data = await res.json();\n        if (!res.ok || !data.ok || !data.manifestUrl) {\n          toast('⚠️ ' + (data?.error || 'Ρύθμισε LINK_ENCRYPTION_SECRET ή ACCESS_TOKEN στον server'));\n          return;\n        }\n        document.getElementById('profileManifestUrl').textContent = data.manifestUrl;\n        document.getElementById('btnInstallWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(data.manifestUrl);\n        document.getElementById('btnInstallApp').href = data.manifestUrl.replace(/^https?:\\/\\//i, 'stremio://');\n        toast('🔐 Δημιουργήθηκε κρυπτογραφημένο link (bp1)!');\n      } catch {\n        toast('⚠️ Αποτυχία κρυπτογράφησης συνδέσμου');\n      }\n    }\n\n    function copyManifestUrl() {\n      navigator.clipboard.writeText(document.getElementById('profileManifestUrl').textContent)\n        .then(() => toast('✅ Το ιδιωτικό Stremio URL αντιγράφηκε!'));\n    }\n\n    function formatBytes(b) {\n      if (!b || b <= 0) return '—';\n      if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';\n      return Math.round(b / 1024 ** 2) + ' MB';\n    }\n\n    async function loadRdStatus() {\n      try {\n        const r = await fetch(getAuthBase() + '/api/rd/status');\n        const j = await r.json();\n        const badge = document.getElementById('rdLiveBadge');\n        if (j.ok && j.premium) {\n          badge.textContent = `🟢 Real-Debrid Premium Ενεργό (${j.premiumDays} ημέρες)`;\n        } else {\n          badge.textContent = '⚠️ Έλεγχος Real-Debrid';\n        }\n      } catch {}\n    }\n\n    async function loadRdDownloads() {\n      const dlEl = document.getElementById('rdDownloadsList');\n      const trEl = document.getElementById('rdTorrentsList');\n      dlEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση Real-Debrid Cloud...</div>';\n      trEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση ενεργών Cloud Torrents...</div>';\n      try {\n        const [dRes, tRes] = await Promise.all([\n          fetch(getAuthBase() + '/api/rd/downloads').then(r => r.json()),\n          fetch(getAuthBase() + '/api/rd/torrents').then(r => r.json()),\n        ]);\n        const dls = Array.isArray(dRes.downloads) ? dRes.downloads : [];\n        dlEl.innerHTML = dls.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Δεν υπάρχουν πρόσφατες λήψεις ακόμα.</div>'\n          : dls.map(d => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${d.filename || 'Αρχείο RD'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(d.filesize)} · 🔒 HTTPS Real-Debrid CDN</div>\n              </div>\n              <div class=\"btn-row\">\n                <a href=\"${d.download}\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"btn btn-primary\" style=\"padding:7px 14px; font-size:0.8rem;\">📥 Λήψη (HTTPS)</a>\n                <button class=\"btn btn-danger\" onclick=\"deleteRdDownload('${d.id}')\">🗑️</button>\n              </div>\n            </div>`).join('');\n\n        const trs = Array.isArray(tRes.torrents) ? tRes.torrents : [];\n        trEl.innerHTML = trs.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Κανένα ενεργό cloud torrent.</div>'\n          : trs.map(t => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${t.filename || 'Cloud Item'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(t.bytes)} · Κατάσταση: <strong>${t.status}</strong> (${t.progress}%)</div>\n                <div class=\"prog-bar\"><div class=\"prog-fill\" style=\"width:${Math.min(100, t.progress || 0)}%\"></div></div>\n              </div>\n            </div>`).join('');\n      } catch {\n        dlEl.innerHTML = '<div style=\"color:#f87171;\">Αδυναμία φόρτωσης Real-Debrid API.</div>';\n      }\n    }\n\n    async function deleteRdDownload(id) {\n      await fetch(getAuthBase() + '/api/rd/downloads/' + encodeURIComponent(id), { method: 'DELETE' });\n      toast('🗑️ Διαγράφηκε από τις λήψεις Real-Debrid');\n      loadRdDownloads();\n    }\n\n    function setTheme(name) {\n      if (name === 'default') document.documentElement.removeAttribute('data-theme');\n      else document.documentElement.setAttribute('data-theme', name);\n      localStorage.setItem('bestplay_v12_theme', name);\n      document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));\n      const active = document.getElementById('th-' + name);\n      if (active) active.classList.add('active');\n    }\n\n    function renderAll() {\n      renderProfiles();\n      renderProfileForm();\n      renderCatalogOrganizer();\n    }\n\n    window.addEventListener('DOMContentLoaded', () => {\n      setTheme(localStorage.getItem('bestplay_v12_theme') || 'default');\n      renderAll();\n      loadRdStatus();\n    });\n  </script>\n</body>\n</html>\n", 'utf8'),
   },
 };
 
@@ -119,7 +119,16 @@ function getConfig() {
   const debridProvider = (process.env.DEBRID_PROVIDER || 'realdebrid').trim().toLowerCase() || 'realdebrid';
   const debridApiKey = (process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '').trim();
   const accessToken = (process.env.ACCESS_TOKEN || '').trim();
+  const linkEncryptionSecret = (process.env.LINK_ENCRYPTION_SECRET || '').trim();
   const tmdbApiKey = (process.env.TMDB_API_KEY || '').trim();
+  const tmdbWatchRegion =
+    (process.env.TMDB_WATCH_REGION || 'GR')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '')
+      .slice(0, 2) || 'GR';
+  const allowUrlDebridKeys =
+    String(process.env.ALLOW_URL_DEBRID_KEYS || '').trim().toLowerCase() === 'true';
   const cacheTtlSeconds = Math.max(10, parseIntSetting(process.env.CACHE_TTL_SECONDS, 300));
   const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4000)));
   const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
@@ -135,7 +144,10 @@ function getConfig() {
     debridProvider,
     debridApiKey,
     accessToken,
+    linkEncryptionSecret,
     tmdbApiKey,
+    tmdbWatchRegion,
+    allowUrlDebridKeys,
     cacheTtlSeconds,
     httpTimeoutMs,
     maxStreamSizeGb,
@@ -515,6 +527,296 @@ async function probeVideoUrl(url, { timeoutMs = 4500 } = {}) {
 }
 
 
+// ---------------- Encrypted Private Install Links (AES-256-GCM) ----------------
+const SEALED_LINK_PREFIX = 'bp1.';
+const SEALED_SECRET_FIELDS = new Set([
+  'apikey',
+  'realdebrid',
+  'alldebrid',
+  'premiumize',
+  'torbox',
+  'debridapikey',
+  'tmdbapikey',
+  'accesstoken',
+  'password',
+  'secret',
+  'token',
+]);
+
+function getLinkEncryptionKey(envConfig = {}) {
+  const rawSecret = String(
+    envConfig.linkEncryptionSecret ||
+      process.env.LINK_ENCRYPTION_SECRET ||
+      envConfig.accessToken ||
+      process.env.ACCESS_TOKEN ||
+      ''
+  ).trim();
+  if (!rawSecret) return null;
+  return crypto.createHash('sha256').update(`bestplay:link:v1:${rawSecret}`).digest();
+}
+
+function computeAccessTokenTag(accessToken) {
+  const clean = String(accessToken || '').trim();
+  if (!clean) return '';
+  return crypto.createHash('sha256').update(`bestplay:auth:v1:${clean}`).digest('hex').slice(0, 16);
+}
+
+function sanitizeSealableProfile(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const cleaned = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (SEALED_SECRET_FIELDS.has(String(k).toLowerCase())) continue;
+    cleaned[k] = v;
+  }
+  const safeId = cleaned.id ? String(cleaned.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 12) : '';
+  const safeName = cleaned.n !== undefined
+    ? String(cleaned.n).slice(0, 32)
+    : cleaned.name !== undefined
+      ? String(cleaned.name).slice(0, 32)
+      : '';
+  const kidsOnly = Boolean(cleaned.k || cleaned.kidsOnly);
+  const maxRes = cleaned.r === '1080p' || cleaned.maxRes === '1080p' ? '1080p' : '4k';
+  const rawSize = Number(cleaned.s ?? cleaned.maxSizeGb);
+  const maxSizeGb = Number.isFinite(rawSize) && rawSize >= 4 && rawSize <= 80 ? rawSize : 40;
+  const rawLimit = Number(cleaned.l ?? cleaned.maxResults ?? cleaned.limit);
+  const maxResults = Number.isFinite(rawLimit) && rawLimit >= 1 && rawLimit <= 5 ? Math.round(rawLimit) : 1;
+  const regionRaw = cleaned.g ?? cleaned.region;
+  const region = regionRaw ? String(regionRaw).replace(/[^a-z0-9_-]/gi, '').slice(0, 16) : 'all';
+  const catalogsRaw = Array.isArray(cleaned.c)
+    ? cleaned.c
+    : Array.isArray(cleaned.catalogs)
+      ? cleaned.catalogs
+      : null;
+  const catalogs = catalogsRaw
+    ? catalogsRaw.map((id) => String(id).replace(/[^a-z0-9_-]/gi, '')).filter(Boolean).slice(0, 30)
+    : null;
+  const out = {
+    id: safeId,
+    n: safeName,
+    k: kidsOnly ? 1 : 0,
+    r: maxRes,
+    s: maxSizeGb,
+    l: maxResults,
+    g: region,
+  };
+  if (catalogs) out.c = catalogs;
+  return out;
+}
+
+function normalizeSealedProfileObject(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  return {
+    profileId: obj.id ? String(obj.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 12) : '',
+    name: obj.n ? String(obj.n).slice(0, 32) : '',
+    kidsOnly: Boolean(obj.k),
+    maxRes: obj.r === '1080p' ? '1080p' : '4k',
+    maxSizeGb: Number.isFinite(Number(obj.s)) && Number(obj.s) >= 4 && Number(obj.s) <= 80 ? Number(obj.s) : 40,
+    maxResults: Number(obj.l) >= 1 && Number(obj.l) <= 5 ? Math.round(Number(obj.l)) : 1,
+    catalogs: Array.isArray(obj.c) ? obj.c.map(String).slice(0, 30) : null,
+    region: obj.g ? String(obj.g).slice(0, 16) : 'all',
+  };
+}
+
+function sealConfigSegment(profileObj, envConfig = {}) {
+  const key = getLinkEncryptionKey(envConfig);
+  if (!key) return null;
+  const accessToken = String(envConfig.accessToken || process.env.ACCESS_TOKEN || '').trim();
+  const payload = {
+    v: 1,
+    ak: computeAccessTokenTag(accessToken),
+    p: sanitizeSealableProfile(profileObj),
+  };
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(JSON.stringify(payload), 'utf8'),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return SEALED_LINK_PREFIX + Buffer.concat([iv, tag, ciphertext]).toString('base64url');
+}
+
+function unsealConfigSegment(segment, envConfig = {}) {
+  if (!segment || typeof segment !== 'string') return null;
+  const clean = segment.trim();
+  if (!clean.startsWith(SEALED_LINK_PREFIX) || clean.length > 1024) return null;
+  const key = getLinkEncryptionKey(envConfig);
+  if (!key) return null;
+  const encoded = clean.slice(SEALED_LINK_PREFIX.length);
+  if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) return null;
+  try {
+    const raw = Buffer.from(encoded, 'base64url');
+    if (raw.length < 29) return null;
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const ciphertext = raw.subarray(28);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(plain);
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1 || !parsed.p || typeof parsed.p !== 'object') {
+      return null;
+    }
+    const accessToken = String(envConfig.accessToken || process.env.ACCESS_TOKEN || '').trim();
+    const expectedTag = computeAccessTokenTag(accessToken);
+    if (expectedTag) {
+      const providedTag = String(parsed.ak || '');
+      const a = Buffer.from(providedTag, 'utf8');
+      const b = Buffer.from(expectedTag, 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return null;
+      }
+    }
+    const profile = normalizeSealedProfileObject(parsed.p);
+    if (!profile) return null;
+    return { profile, accessKeyTag: String(parsed.ak || '') };
+  } catch {
+    return null;
+  }
+}
+
+// ---------------- Shared TMDB Official API v3 Helper ----------------
+const SHARED_GREEK_TO_LATIN = {
+  α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', θ: 'th',
+  ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ξ: 'x', ο: 'o', π: 'p',
+  ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',
+};
+const SHARED_TURKISH_EURO_MAP = {
+  ş: 's', ğ: 'g', ü: 'u', ö: 'o', ç: 'c', ı: 'i',
+  ø: 'o', æ: 'ae', ß: 'ss', ł: 'l',
+};
+
+function sharedNormalizeAscii(str) {
+  let s = String(str || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[şğüöçıøæßł]/g, (ch) => SHARED_TURKISH_EURO_MAP[ch] || ch);
+  if (/[α-ω]/.test(s)) {
+    s = s
+      .replace(/ου/g, 'ou')
+      .replace(/αι/g, 'ai')
+      .replace(/ει/g, 'ei')
+      .replace(/οι/g, 'oi')
+      .replace(/μπ/g, 'b')
+      .replace(/ντ/g, 'd')
+      .replace(/γκ/g, 'g')
+      .replace(/[α-ως]/g, (ch) => SHARED_GREEK_TO_LATIN[ch] || ch);
+  }
+  return s.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+async function fetchTmdbMetadata({ queryType, imdbRoot, tmdbRawId, tmdbApiKey, cache, timeoutMs = 2500 }) {
+  const cleanKey = String(tmdbApiKey || '').trim();
+  if (!cleanKey) return null;
+
+  const isSeries = queryType === 'series';
+  const tmdbType = isSeries ? 'tv' : 'movie';
+  const lookupId = tmdbRawId ? String(tmdbRawId) : String(imdbRoot || '');
+  if (!lookupId) return null;
+
+  const cacheKey = `tmdb_meta_v2:${tmdbType}:${lookupId}`;
+  if (cache) {
+    const cached = cache.get(cacheKey);
+    if (cached !== undefined) return cached;
+  }
+
+  let tmdbNumericId = '';
+  let resolvedImdbId = imdbRoot || '';
+  let initialSummary = null;
+
+  try {
+    if (/^tmdb:/i.test(lookupId)) {
+      const m = lookupId.match(/^tmdb:(\d+)/i);
+      if (!m) return null;
+      tmdbNumericId = m[1];
+    } else if (/^tt\d+/i.test(lookupId)) {
+      const findUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(lookupId)}?external_source=imdb_id&api_key=${encodeURIComponent(cleanKey)}`;
+      const findRes = await fetchJsonWithTimeout(findUrl, { timeoutMs: Math.min(timeoutMs, 2200) });
+      const hit = isSeries ? findRes?.tv_results?.[0] : findRes?.movie_results?.[0];
+      const fallbackHit = hit || findRes?.movie_results?.[0] || findRes?.tv_results?.[0];
+      if (fallbackHit && fallbackHit.id) {
+        tmdbNumericId = String(fallbackHit.id);
+        initialSummary = fallbackHit;
+      }
+    }
+
+    if (!tmdbNumericId) return null;
+
+    const appendFields = 'external_ids,alternative_titles,translations';
+    const detailUrl = `https://api.themoviedb.org/3/${tmdbType}/${encodeURIComponent(tmdbNumericId)}?api_key=${encodeURIComponent(cleanKey)}&append_to_response=${appendFields}`;
+    const detail = await fetchJsonWithTimeout(detailUrl, { timeoutMs: Math.min(timeoutMs, 2500) });
+    if (!detail) return null;
+
+    if (!resolvedImdbId && detail.external_ids?.imdb_id) {
+      resolvedImdbId = String(detail.external_ids.imdb_id);
+    }
+
+    const titles = new Set();
+    const pushTitle = (t) => {
+      const s = String(t || '').trim();
+      if (!s) return;
+      titles.add(s);
+      const asc = sharedNormalizeAscii(s);
+      if (asc && asc.length >= 2) titles.add(asc);
+    };
+
+    const primaryName = String(detail.title || detail.name || initialSummary?.title || initialSummary?.name || '').trim();
+    pushTitle(primaryName);
+    pushTitle(detail.original_title || detail.original_name || initialSummary?.original_title || initialSummary?.original_name);
+
+    const altList = detail.alternative_titles?.titles || detail.alternative_titles?.results || [];
+    for (const a of altList) {
+      pushTitle(a?.title);
+    }
+    const transList = detail.translations?.translations || [];
+    const targetIso = new Set(['el', 'tr', 'en', 'fr', 'es', 'it', 'de', 'sv', 'da', 'no']);
+    for (const tr of transList) {
+      if (targetIso.has(String(tr?.iso_639_1 || '').toLowerCase())) {
+        pushTitle(tr?.data?.title || tr?.data?.name);
+      }
+    }
+
+    const releaseStr = String(detail.release_date || detail.first_air_date || '');
+    const ym = releaseStr.match(/^(\d{4})/);
+    const year = ym ? Number.parseInt(ym[1], 10) : 0;
+    const countries = Array.isArray(detail.origin_country) && detail.origin_country.length > 0
+      ? detail.origin_country.join(', ')
+      : Array.isArray(detail.production_countries)
+        ? detail.production_countries.map((c) => c?.name || c?.iso_3166_1 || '').filter(Boolean).join(', ')
+        : '';
+
+    const result = {
+      tmdbId: tmdbNumericId,
+      imdbId: resolvedImdbId,
+      name: primaryName,
+      overview: String(detail.overview || '').trim(),
+      poster: detail.poster_path ? `https://image.tmdb.org/t/p/w500${detail.poster_path}` : '',
+      background: detail.backdrop_path ? `https://image.tmdb.org/t/p/w780${detail.backdrop_path}` : '',
+      rating: Number.isFinite(Number(detail.vote_average)) && Number(detail.vote_average) > 0
+        ? Number(detail.vote_average).toFixed(1)
+        : '',
+      runtime: Number.isFinite(Number(detail.runtime)) && Number(detail.runtime) > 0
+        ? `${Number(detail.runtime)} min`
+        : '',
+      genres: Array.isArray(detail.genres)
+        ? detail.genres.map((g) => String(g?.name || '').trim()).filter(Boolean)
+        : [],
+      originalLanguage: String(detail.original_language || '').toLowerCase(),
+      year,
+      releaseInfo: year ? String(year) : '',
+      countries,
+      titles: Array.from(titles).slice(0, 15),
+    };
+    if (cache) cache.set(cacheKey, result, 24 * 60 * 60 * 1000);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 // ---------------- Manifest ----------------
 /**
  * Generates an official Stremio Addon Protocol v3 manifest for a dynamic request origin.
@@ -840,7 +1142,7 @@ function validateManifest(manifest) {
 
 
 // ---------------- Live Handlers ----------------
-const { parseExtraParams, handleCatalogRequest } = (() => {
+const { parseExtraParams, normalizeMetas, dedupeMetas, enrichCatalogMetas, handleCatalogRequest } = (() => {
 
 const VALID_CATALOGS = {
   movie: new Set([
@@ -910,6 +1212,14 @@ const STREAMING_PLATFORM_MAP = {
   bestplay_apple_series: 'atp',
   bestplay_prime_movies: 'amp',
   bestplay_prime_series: 'amp',
+};
+
+const STREAMING_PLATFORM_META = {
+  nfx: { badge: '🔴 Netflix', tmdbProviderId: 8 },
+  hbm: { badge: '🟣 HBO Max', tmdbProviderId: 1899 },
+  dnp: { badge: '🏰 Disney+', tmdbProviderId: 337 },
+  atp: { badge: ' Apple TV+', tmdbProviderId: 350 },
+  amp: { badge: '🔵 Prime Video', tmdbProviderId: 9 },
 };
 
 const KIDS_UNSAFE_GENRES = new Set(['horror', 'thriller', 'crime', 'adult', 'erotic', 'war']);
@@ -1055,14 +1365,17 @@ function parseExtraParams(extraStr) {
 
 function normalizeMetas(rawMetas, type) {
   if (!Array.isArray(rawMetas)) return [];
-  return rawMetas
+  const normalized = rawMetas
     .filter((m) => m && typeof m === 'object' && m.id && m.name)
     .map((m) => {
       const imdbId = String(m.imdb_id || m.id);
+      const numRating = Number.parseFloat(String(m.imdbRating || '').trim());
+      const cleanRating =
+        Number.isFinite(numRating) && numRating > 0 && numRating <= 10 ? numRating.toFixed(1) : '';
       return {
         id: String(m.id),
         type: String(m.type || type),
-        name: String(m.name),
+        name: String(m.name).trim(),
         poster: String(m.poster || `https://images.metahub.space/poster/small/${imdbId}/img`),
         posterShape: String(m.posterShape || 'poster'),
         background: String(
@@ -1070,10 +1383,82 @@ function normalizeMetas(rawMetas, type) {
         ),
         description: String(m.description || `${m.name} (${m.releaseInfo || ''})`).trim(),
         releaseInfo: String(m.releaseInfo || ''),
-        imdbRating: String(m.imdbRating || ''),
-        genres: Array.isArray(m.genres) ? m.genres.map(String) : [],
+        imdbRating: cleanRating,
+        genres: Array.isArray(m.genres) ? m.genres.map(String).filter(Boolean) : [],
       };
     });
+  return dedupeMetas(normalized);
+}
+
+function dedupeMetas(metas) {
+  if (!Array.isArray(metas)) return [];
+  const byId = new Map();
+  const byTitleYear = new Map();
+  const result = [];
+
+  for (const item of metas) {
+    if (!item || typeof item !== 'object' || !item.id || !item.name) continue;
+    const idKey = String(item.id).trim().toLowerCase();
+    const normTitle = normalizeInternationalText(item.name).replace(/[^a-z0-9]+/g, ' ').trim();
+    const yearMatch = String(item.releaseInfo || '').match(/\b(19\d{2}|20\d{2})\b/);
+    const titleKey = normTitle ? `${String(item.type || 'movie').toLowerCase()}|${normTitle}|${yearMatch ? yearMatch[1] : ''}` : '';
+
+    const existing = byId.get(idKey) || (titleKey ? byTitleYear.get(titleKey) : null);
+    if (existing) {
+      const existingIsImdb = /^tt\d+$/i.test(String(existing.id || '').trim());
+      const incomingIsImdb = /^tt\d+$/i.test(String(item.id || '').trim());
+      if (!existingIsImdb && incomingIsImdb) {
+        existing.id = String(item.id).trim();
+        byId.set(idKey, existing);
+      }
+      if (!existing.imdbRating && item.imdbRating) existing.imdbRating = item.imdbRating;
+      if ((!existing.genres || existing.genres.length === 0) && Array.isArray(item.genres) && item.genres.length > 0) {
+        existing.genres = item.genres;
+      }
+      if (!existing.description && item.description) existing.description = item.description;
+      if (!existing.poster && item.poster) existing.poster = item.poster;
+      if (!existing.background && item.background) existing.background = item.background;
+      continue;
+    }
+
+    const copy = { ...item };
+    byId.set(idKey, copy);
+    if (titleKey) byTitleYear.set(titleKey, copy);
+    result.push(copy);
+  }
+  return result;
+}
+
+function enrichCatalogMetas(metas, { platformBadge = '', regionBadge = '' } = {}) {
+  if (!Array.isArray(metas)) return [];
+  return dedupeMetas(metas).map((m) => {
+    const badgeParts = [];
+    if (m.imdbRating) badgeParts.push(`⭐ ${m.imdbRating} IMDb`);
+    if (m.releaseInfo) badgeParts.push(`📅 ${m.releaseInfo}`);
+    if (platformBadge) badgeParts.push(platformBadge);
+    if (regionBadge) badgeParts.push(regionBadge);
+    if (Array.isArray(m.genres) && m.genres.length > 0) {
+      badgeParts.push(m.genres.slice(0, 2).join(' · '));
+    }
+    badgeParts.push('🇬🇷 EL Subs');
+
+    const badgeLine = badgeParts.join(' · ');
+    const rawDesc = String(m.description || '').trim();
+    const cleanedDesc = rawDesc
+      .replace(/\s*·\s*BestPlay Original Audio\s*&\s*🇬🇷 EL Subs/gi, '')
+      .trim();
+    const hasFullBadges = cleanedDesc.includes('⭐ ') && cleanedDesc.includes('🇬🇷 EL Subs');
+    const description = hasFullBadges
+      ? cleanedDesc
+      : cleanedDesc
+        ? `${badgeLine}\n${cleanedDesc}`
+        : badgeLine;
+
+    return {
+      ...m,
+      description,
+    };
+  });
 }
 
 function isKidSafeMeta(m) {
@@ -1091,7 +1476,7 @@ function buildCuratedEuroCatalog(list, type, parsedExtra) {
   const filtered = genreFilter
     ? list.filter((item) => item.genres.some((g) => g.toLowerCase() === genreFilter))
     : list;
-  return filtered.slice(skip, skip + 50).map((item) => ({
+  const raw = filtered.slice(skip, skip + 50).map((item) => ({
     id: item.id,
     type,
     name: item.name,
@@ -1103,10 +1488,12 @@ function buildCuratedEuroCatalog(list, type, parsedExtra) {
     imdbRating: item.rating,
     genres: item.genres,
   }));
+  return enrichCatalogMetas(raw);
 }
 
 /**
  * Handles Stremio catalog requests dynamically from Cinemeta & BestPlay Supporter curated rows.
+ * Enforces timeout + cache + legal fallback + deduplication + ratings/badges on every list.
  */
 async function handleCatalogRequest({
   type,
@@ -1115,6 +1502,8 @@ async function handleCatalogRequest({
   cache = null,
   cacheTtlMs = 300_000,
   httpTimeoutMs = 4500,
+  tmdbApiKey = '',
+  tmdbWatchRegion = 'GR',
 }) {
   const allowedIds = VALID_CATALOGS[type];
   if (!allowedIds || !allowedIds.has(id)) {
@@ -1126,7 +1515,7 @@ async function handleCatalogRequest({
   }
 
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
-  const cacheKey = `catalog:v2:${type}:${id}:${JSON.stringify(parsedExtra)}`;
+  const cacheKey = `catalog:v3:${type}:${id}:${JSON.stringify(parsedExtra)}`;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1155,18 +1544,20 @@ async function handleCatalogRequest({
     const rawList = id === 'bestplay_greek_catalog' ? CURATED_GREEK_CATALOG : CURATED_TURKISH_SERIES;
     const skipNum = parsedExtra.skip ? Number.parseInt(parsedExtra.skip, 10) : 0;
     const sliced = Number.isFinite(skipNum) && skipNum > 0 ? rawList.slice(skipNum) : rawList;
-    const metas = sliced.map((item) => ({
-      id: item.id,
-      type: item.type || type,
-      name: item.name,
-      poster: `https://images.metahub.space/poster/small/${item.id}/img`,
-      posterShape: 'poster',
-      background: `https://images.metahub.space/background/medium/${item.id}/img`,
-      description: `${item.name} (${item.year}) · ${item.region} · BestPlay Original Audio & 🇬🇷 EL Subs`,
-      releaseInfo: item.year,
-      imdbRating: item.rating,
-      genres: item.genres,
-    }));
+    const metas = enrichCatalogMetas(
+      sliced.map((item) => ({
+        id: item.id,
+        type: item.type || type,
+        name: item.name,
+        poster: `https://images.metahub.space/poster/small/${item.id}/img`,
+        posterShape: 'poster',
+        background: `https://images.metahub.space/background/medium/${item.id}/img`,
+        description: `${item.name} (${item.year}) · ${item.region} · BestPlay Original Audio & 🇬🇷 EL Subs`,
+        releaseInfo: item.year,
+        imdbRating: item.rating,
+        genres: item.genres,
+      }))
+    );
     const payload = { metas };
     if (cache && metas.length > 0) cache.set(cacheKey, payload, cacheTtlMs);
     return {
@@ -1179,6 +1570,8 @@ async function handleCatalogRequest({
   const encodedType = encodeURIComponent(type);
   const timeout = Math.min(Number(httpTimeoutMs) || 4500, 4500);
   let upstreamUrl = '';
+  const platId = STREAMING_PLATFORM_MAP[id] || '';
+  const platInfo = platId ? STREAMING_PLATFORM_META[platId] : null;
 
   if (parsedExtra.search) {
     const rawSearch = String(parsedExtra.search).trim();
@@ -1192,16 +1585,11 @@ async function handleCatalogRequest({
           ).catch(() => null)
         )
       );
-      const seen = new Set();
-      const merged = [];
+      const collected = [];
       for (const resp of responses) {
-        for (const m of normalizeMetas(resp?.metas, type)) {
-          if (!seen.has(m.id)) {
-            seen.add(m.id);
-            merged.push(m);
-          }
-        }
+        collected.push(...normalizeMetas(resp?.metas, type));
       }
+      const merged = enrichCatalogMetas(collected);
       const payload = { metas: merged };
       if (cache && merged.length > 0) cache.set(cacheKey, payload, cacheTtlMs);
       return { payload, cacheHit: false, cacheControl: getCacheControlHeader('catalog') };
@@ -1215,8 +1603,7 @@ async function handleCatalogRequest({
       segs.length > 0
         ? `https://v3-cinemeta.strem.io/catalog/${encodedType}/year/${segs.join('&')}.json`
         : `https://v3-cinemeta.strem.io/catalog/${encodedType}/year.json`;
-  } else if (STREAMING_PLATFORM_MAP[id]) {
-    const platId = STREAMING_PLATFORM_MAP[id];
+  } else if (platId) {
     const skipSeg = parsedExtra.skip ? `/skip=${encodeURIComponent(parsedExtra.skip)}` : '';
     upstreamUrl = `https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/catalog/${encodedType}/${platId}${skipSeg}.json`;
   } else if (id === 'bestplay_kids_movies' || id === 'bestplay_kids_series') {
@@ -1244,12 +1631,75 @@ async function handleCatalogRequest({
         : `https://cinemeta-catalogs.strem.io/top/catalog/${encodedType}/top.json`;
   }
 
-  const remote = await fetchJsonWithTimeout(upstreamUrl, { timeoutMs: timeout });
-  let metas = normalizeMetas(remote?.metas, type);
+  let metas = [];
+  const cleanTmdbKey = String(tmdbApiKey || process.env.TMDB_API_KEY || '').trim();
+  const safeRegion =
+    String(tmdbWatchRegion || process.env.TMDB_WATCH_REGION || 'GR')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '')
+      .slice(0, 2) || 'GR';
+
+  // Prefer official legal TMDB v3 Discover API for streaming platform rows when TMDB_API_KEY is configured
+  if (platInfo && cleanTmdbKey && platInfo.tmdbProviderId) {
+    const tmdbMedia = type === 'series' ? 'tv' : 'movie';
+    const skipNum = Math.max(0, Number.parseInt(parsedExtra.skip || '0', 10) || 0);
+    const page = Math.floor(skipNum / 20) + 1;
+    const regionsToTry = safeRegion === 'US' ? ['US'] : [safeRegion, 'US'];
+    for (const region of regionsToTry) {
+      const tmdbDiscoverUrl =
+        `https://api.themoviedb.org/3/discover/${tmdbMedia}?with_watch_providers=${platInfo.tmdbProviderId}` +
+        `&watch_region=${encodeURIComponent(region)}&sort_by=popularity.desc&page=${page}&api_key=${encodeURIComponent(cleanTmdbKey)}`;
+      const tmdbResp = await fetchJsonWithTimeout(tmdbDiscoverUrl, { timeoutMs: timeout });
+      if (Array.isArray(tmdbResp?.results) && tmdbResp.results.length > 0) {
+        metas = normalizeMetas(
+          tmdbResp.results.map((item) => {
+            const title = item.title || item.name || '';
+            const relDate = item.release_date || item.first_air_date || '';
+            return {
+              id: `tmdb:${item.id}`,
+              type,
+              name: title,
+              poster: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : '',
+              background: item.backdrop_path ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}` : '',
+              description: item.overview || title,
+              releaseInfo: relDate ? relDate.slice(0, 4) : '',
+              imdbRating: item.vote_average ? Number(item.vote_average).toFixed(1) : '',
+            };
+          }),
+          type
+        );
+        break;
+      }
+    }
+  }
+
+  if (metas.length === 0) {
+    const remote = await fetchJsonWithTimeout(upstreamUrl, { timeoutMs: timeout });
+    metas = normalizeMetas(remote?.metas, type);
+  }
+
+  // Legal timeout/cache-guarded fallback if upstream catalog is down or empty
+  if (platInfo && metas.length === 0) {
+    const skipSeg = parsedExtra.skip ? `/skip=${encodeURIComponent(parsedExtra.skip)}` : '';
+    const cinemetaFallback = await fetchJsonWithTimeout(
+      `https://cinemeta-catalogs.strem.io/top/catalog/${encodedType}/top${skipSeg}.json`,
+      { timeoutMs: timeout }
+    );
+    metas = normalizeMetas(cinemetaFallback?.metas, type);
+  } else if (!parsedExtra.search && metas.length === 0 && upstreamUrl.includes('cinemeta-catalogs.strem.io')) {
+    const v3Fallback = await fetchJsonWithTimeout(
+      `https://v3-cinemeta.strem.io/catalog/${encodedType}/top.json`,
+      { timeoutMs: timeout }
+    );
+    metas = normalizeMetas(v3Fallback?.metas, type);
+  }
 
   if (id === 'bestplay_kids_movies' || id === 'bestplay_kids_series') {
     metas = metas.filter(isKidSafeMeta);
   }
+
+  metas = enrichCatalogMetas(metas, { platformBadge: platInfo ? platInfo.badge : '' });
 
   const payload = { metas };
   if (cache && metas.length > 0) {
@@ -1263,16 +1713,17 @@ async function handleCatalogRequest({
   };
 }
 
-  return { parseExtraParams, handleCatalogRequest };
+  return { parseExtraParams, normalizeMetas, dedupeMetas, enrichCatalogMetas, handleCatalogRequest };
 })();
 
 const { handleMetaRequest } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
-const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
+const META_ID_RE = /^(?:tt\d+(?::\d+:\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i;
 
 /**
- * Handles Stremio meta requests (`/meta/:type/:id.json`) dynamically via Cinemeta.
+ * Handles Stremio meta requests (`/meta/:type/:id.json`) dynamically via Cinemeta
+ * with official TMDB v3 fallback for `tmdb:` IDs or missing Cinemeta entries.
  * Zero mock fallbacks: invalid or missing titles return `{ meta: null }`.
  */
 async function handleMetaRequest({
@@ -1281,10 +1732,11 @@ async function handleMetaRequest({
   cache = null,
   cacheTtlMs = 300_000,
   httpTimeoutMs = 4500,
+  tmdbApiKey = '',
 }) {
   const cleanId = String(id || '').trim();
 
-  if (!VALID_TYPES.has(type) || !IMDB_ID_RE.test(cleanId)) {
+  if (!VALID_TYPES.has(type) || !META_ID_RE.test(cleanId)) {
     return {
       payload: { meta: null },
       cacheHit: false,
@@ -1292,8 +1744,10 @@ async function handleMetaRequest({
     };
   }
 
-  const baseImdbId = cleanId.split(':')[0];
-  const cacheKey = `meta:${type}:${baseImdbId}`;
+  const isTmdbId = /^tmdb:/i.test(cleanId);
+  const parts = cleanId.split(':');
+  const lookupRoot = isTmdbId ? `${parts[0]}:${parts[1] || ''}` : parts[0];
+  const cacheKey = `meta:v2:${type}:${lookupRoot.toLowerCase()}`;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -1305,11 +1759,30 @@ async function handleMetaRequest({
     }
   }
 
-  const cinemetaUrl = `https://v3-cinemeta.strem.io/meta/${encodeURIComponent(type)}/${encodeURIComponent(baseImdbId)}.json`;
-  const remote = await fetchJsonWithTimeout(cinemetaUrl, {
-    timeoutMs: Math.min(Number(httpTimeoutMs) || 4500, 4500),
-  });
-  const remoteMeta = remote && typeof remote.meta === 'object' ? remote.meta : null;
+  const timeout = Math.min(Number(httpTimeoutMs) || 4500, 4500);
+  const cleanTmdbKey = String(tmdbApiKey || process.env.TMDB_API_KEY || '').trim();
+  let baseImdbId = isTmdbId ? '' : lookupRoot;
+  let tmdbInfo = null;
+
+  if (isTmdbId && cleanTmdbKey) {
+    tmdbInfo = await fetchTmdbMetadata({
+      queryType: type,
+      tmdbRawId: lookupRoot,
+      tmdbApiKey: cleanTmdbKey,
+      cache,
+      timeoutMs: Math.min(timeout, 2500),
+    });
+    if (tmdbInfo?.imdbId && /^tt\d+$/i.test(tmdbInfo.imdbId)) {
+      baseImdbId = tmdbInfo.imdbId;
+    }
+  }
+
+  let remoteMeta = null;
+  if (baseImdbId) {
+    const cinemetaUrl = `https://v3-cinemeta.strem.io/meta/${encodeURIComponent(type)}/${encodeURIComponent(baseImdbId)}.json`;
+    const remote = await fetchJsonWithTimeout(cinemetaUrl, { timeoutMs: timeout });
+    remoteMeta = remote && typeof remote.meta === 'object' ? remote.meta : null;
+  }
 
   let meta = null;
   if (remoteMeta && remoteMeta.name) {
@@ -1339,6 +1812,31 @@ async function handleMetaRequest({
         name: String(v.name || v.title || `Episode ${v.episode ?? v.number ?? idx + 1}`),
         released: String(v.released || v.firstAired || '2025-01-01T00:00:00.000Z'),
       }));
+    }
+  } else {
+    if (!tmdbInfo && !isTmdbId && cleanTmdbKey) {
+      tmdbInfo = await fetchTmdbMetadata({
+        queryType: type,
+        imdbRoot: baseImdbId,
+        tmdbApiKey: cleanTmdbKey,
+        cache,
+        timeoutMs: Math.min(timeout, 2500),
+      });
+    }
+    if (tmdbInfo && tmdbInfo.name) {
+      const canonicalId = tmdbInfo.imdbId && /^tt\d+$/i.test(tmdbInfo.imdbId) ? tmdbInfo.imdbId : lookupRoot;
+      meta = {
+        id: canonicalId,
+        type,
+        name: tmdbInfo.name,
+        poster: tmdbInfo.poster || (canonicalId.startsWith('tt') ? `https://images.metahub.space/poster/medium/${canonicalId}/img` : ''),
+        background: tmdbInfo.background || (canonicalId.startsWith('tt') ? `https://images.metahub.space/background/medium/${canonicalId}/img` : ''),
+        description: tmdbInfo.overview || tmdbInfo.name,
+        releaseInfo: tmdbInfo.releaseInfo || '',
+        imdbRating: tmdbInfo.rating || '',
+        runtime: tmdbInfo.runtime || '',
+        genres: Array.isArray(tmdbInfo.genres) ? tmdbInfo.genres : [],
+      };
     }
   }
 
@@ -1460,6 +1958,7 @@ const HARDCODED_SUBS_PATTERN =
 
 const UNCACHED_DEBRID_PATTERN =
   /(\[[A-Z]{2}\s*download\]|\[RD\s*⏳\]|⏳|\buncached\b|downloading\s+to\s+debrid|not\s+cached)/i;
+const CACHED_DEBRID_PATTERN = /(\[(?:RD|AD|PM|TB)\+\]|⚡|\bcached\b)/i;
 
 const FORBIDDEN_LOCAL_URL_PATTERN = /(localhost|127\.0\.0\.1|0\.0\.0\.0|trycloudflare\.com|sample-stream)/i;
 const PLACEHOLDER_VIDEO_URL_PATTERN =
@@ -1778,12 +2277,16 @@ async function fetchTmdbMetadata({ queryType, imdbRoot, tmdbRawId, tmdbApiKey, c
   }
 }
 
-function parseProfileSegment(configStr) {
+function parseProfileSegment(configStr, envConfig = {}) {
   if (!configStr || typeof configStr !== 'string') return null;
   let clean = configStr.trim();
   try {
     clean = decodeURIComponent(clean);
   } catch {}
+  if (clean.startsWith(SEALED_LINK_PREFIX)) {
+    const unsealed = unsealConfigSegment(clean, envConfig);
+    return unsealed ? unsealed.profile : null;
+  }
   if (clean.toLowerCase() === 'kids') {
     return { kidsOnly: true, name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, maxResults: 1 };
   }
@@ -1792,34 +2295,26 @@ function parseProfileSegment(configStr) {
     const b64 = clean.slice(2).replace(/-/g, '+').replace(/_/g, '/');
     const obj = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
     if (!obj || typeof obj !== 'object') return null;
-    return {
-      profileId: obj.id ? String(obj.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 12) : '',
-      name: obj.n ? String(obj.n).slice(0, 32) : '',
-      kidsOnly: Boolean(obj.k),
-      maxRes: obj.r === '1080p' ? '1080p' : '4k',
-      maxSizeGb: Number.isFinite(Number(obj.s)) && Number(obj.s) >= 4 && Number(obj.s) <= 80 ? Number(obj.s) : 40,
-      maxResults: Number(obj.l) >= 1 && Number(obj.l) <= 5 ? Number(obj.l) : 1,
-      catalogs: Array.isArray(obj.c) ? obj.c.map(String).slice(0, 10) : null,
-      region: obj.g ? String(obj.g).slice(0, 16) : 'all',
-    };
+    return normalizeSealedProfileObject(obj);
   } catch {
     return null;
   }
 }
 
 function parseAddonConfigSegment(configStr, envConfig = {}) {
+  const allowUrlKeys = Boolean(envConfig.allowUrlDebridKeys);
   const defaults = {
     debridProvider: envConfig.debridProvider || 'realdebrid',
     apiKey: envConfig.debridApiKey || '',
     maxSizeGb: envConfig.maxStreamSizeGb || 40,
-    maxResults: envConfig.maxStreamResults || 2,
+    maxResults: envConfig.maxStreamResults || 1,
     maxRes: '4k',
     kidsOnly: false,
   };
 
   if (!configStr || typeof configStr !== 'string') return defaults;
 
-  const prof = parseProfileSegment(configStr);
+  const prof = parseProfileSegment(configStr, envConfig);
   if (prof) {
     return {
       ...defaults,
@@ -1861,8 +2356,11 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
       cleanKey === 'premiumize' ||
       cleanKey === 'torbox'
     ) {
-      parsed.debridProvider = cleanKey;
-      parsed.apiKey = cleanVal;
+      // Security: Server-side `.env` secrets only unless ALLOW_URL_DEBRID_KEYS=true is explicitly set
+      if (allowUrlKeys) {
+        parsed.debridProvider = cleanKey;
+        parsed.apiKey = cleanVal;
+      }
     } else if (cleanKey === 'maxsize') {
       const gb = Number.parseFloat(cleanVal);
       if (Number.isFinite(gb) && gb > 0) {
@@ -2056,6 +2554,8 @@ function filterAndRankStreams(
     const isTorzUncached =
       /stremthru\s*torz/i.test(String(s._sourceProvider || '')) && !/⚡/.test(String(s.name || ''));
     const isUncachedDebrid = UNCACHED_DEBRID_PATTERN.test(inspectText) || isTorzUncached;
+    const isCached = !isUncachedDebrid;
+    const isExplicitlyCached = isCached && CACHED_DEBRID_PATTERN.test(inspectText);
     if (hasDebrid && !allowUncachedDebrid && isUncachedDebrid) {
       recordReject('uncached_debrid');
       continue;
@@ -2206,6 +2706,7 @@ function filterAndRankStreams(
 
     const score =
       (s.url ? 10000 : 0) +
+      (isExplicitlyCached ? 500 : 0) +
       (isUncachedDebrid ? -1200 : 0) +
       (epMatch.exact ? 350 : 0) +
       resolutionScore +
@@ -2268,6 +2769,7 @@ function filterAndRankStreams(
       },
     };
 
+    const candidateHash = extractInfoHashFromAny(s);
     candidates.push({
       score,
       meta: {
@@ -2283,6 +2785,9 @@ function filterAndRankStreams(
         seeders,
         sourceLabel,
         displayFile,
+        infoHash: candidateHash,
+        isCached,
+        isExplicitlyCached,
         hasDirectUrl: Boolean(s.url),
       },
       stream: normalized,
@@ -2298,16 +2803,17 @@ function filterAndRankStreams(
       )
     : candidates;
 
-  poolCandidates.sort((a, b) => b.score - a.score);
+  poolCandidates.sort((a, b) => Number(b.meta.isCached) - Number(a.meta.isCached) || b.score - a.score);
 
   // Smart diverse selection: when maxResults >= 2, ensure slot #2 is a guaranteed EON TV Box Safe backup
-  // (DD+ / AC3 / AAC audio — NO DTS:X / DTS-HD / TrueHD, distinct file from slot #1!)
+  // (DD+ / AC3 / AAC audio — NO DTS:X / DTS-HD / TrueHD, distinct file & hash from slot #1!)
   const normFile = (f) => String(f || '').replace(/^\[cloud\]\s*\/?/i, '').trim().toLowerCase();
   const limit = Math.max(1, maxResults);
   const selected = [];
   if (poolCandidates.length > 0) {
     selected.push(poolCandidates[0]);
     const primaryFile = normFile(poolCandidates[0].meta.displayFile);
+    const primaryHash = poolCandidates[0].meta.infoHash;
 
     if (limit >= 2 && poolCandidates.length > 1) {
       const eonBackup =
@@ -2316,13 +2822,15 @@ function filterAndRankStreams(
             idx > 0 &&
             c.meta.isEonSafe &&
             normFile(c.meta.displayFile) !== primaryFile &&
+            (!primaryHash || !c.meta.infoHash || c.meta.infoHash !== primaryHash) &&
             (!poolCandidates[0].meta.isEonSafe || c.meta.resolution !== poolCandidates[0].meta.resolution || c.meta.videoCodec === 'H.264/AVC')
         ) ||
         poolCandidates.find(
           (c, idx) =>
             idx > 0 &&
             c.meta.isEonSafe &&
-            normFile(c.meta.displayFile) !== primaryFile
+            normFile(c.meta.displayFile) !== primaryFile &&
+            (!primaryHash || !c.meta.infoHash || c.meta.infoHash !== primaryHash)
         );
 
       if (eonBackup) {
@@ -2341,6 +2849,7 @@ function filterAndRankStreams(
       if (selected.length >= limit) break;
       if (selected.some((x) => x.stream.url && c.stream.url && x.stream.url === c.stream.url)) continue;
       if (selected.some((x) => normFile(x.meta.displayFile) === normFile(c.meta.displayFile))) continue;
+      if (c.meta.infoHash && selected.some((x) => x.meta.infoHash && x.meta.infoHash === c.meta.infoHash)) continue;
       selected.push(c);
     }
   }
@@ -2482,6 +2991,7 @@ let lastRdCleanupAt = 0;
 
 function extractInfoHashFromAny(streamObj, fallbackRawObj = null) {
   const sources = [
+    streamObj?.infoHash,
     streamObj?.behaviorHints?.bingeGroup,
     streamObj?.url,
     fallbackRawObj?.infoHash,
@@ -2846,6 +3356,7 @@ async function handleStreamRequest({
   type,
   id,
   configStr = '',
+  profileOverride = null,
   envConfig = {},
   cache = null,
   cacheTtlMs = 300_000,
@@ -2864,7 +3375,17 @@ async function handleStreamRequest({
     };
   }
 
-  const parsedConfig = parseAddonConfigSegment(configStr, envConfig);
+  const baseParsedConfig = parseAddonConfigSegment(configStr, envConfig);
+  const parsedConfig =
+    profileOverride && typeof profileOverride === 'object'
+      ? {
+          ...baseParsedConfig,
+          maxSizeGb: profileOverride.maxSizeGb || baseParsedConfig.maxSizeGb,
+          maxResults: profileOverride.maxResults || baseParsedConfig.maxResults,
+          maxRes: profileOverride.maxRes || baseParsedConfig.maxRes,
+          kidsOnly: Boolean(profileOverride.kidsOnly),
+        }
+      : baseParsedConfig;
   const hasDebrid = Boolean(
     parsedConfig.apiKey &&
       parsedConfig.apiKey.length > 0 &&
@@ -3052,7 +3573,7 @@ async function handleStreamRequest({
     }
   }
 
-  const desiredCount = Math.max(2, parsedConfig.maxResults || 2);
+  const desiredCount = Math.max(1, parsedConfig.maxResults || 1);
   const poolLimit = hasDebrid ? Math.max(desiredCount * 6, 8) : desiredCount;
   const targetEpisode = parseSeasonEpisode(cleanId);
 
@@ -3388,10 +3909,18 @@ async function handleStreamRequest({
   return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
 })();
 
-const { handleSubtitlesRequest, handleTranslatedSubtitleRequest } = (() => {
+const {
+  handleSubtitlesRequest,
+  handleTranslatedSubtitleRequest,
+  scoreSubtitleCandidate,
+  parseSubtitleCues,
+  syncSubtitleCues,
+  formatCuesAsSrt,
+  buildSubtitleTrackList,
+} = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
-const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
+const SUBTITLE_ID_RE = /^(?:tt\d+(?::\d+:\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i;
 const GREEK_LANGS = new Set(['ell', 'gre', 'el', 'greek']);
 const ENGLISH_LANGS = new Set(['eng', 'en', 'english']);
 const SUB_LANG_TO_ISO2 = {
@@ -3444,16 +3973,37 @@ function tokenizeFilename(filename) {
     .filter(
       (t) =>
         t.length >= 3 &&
-        !/^(mkv|mp4|srt|1080p|720p|2160p|x264|h264|x265|hevc|aac|ac3|dd5|ddp|eng)$/.test(t)
+        !/^(mkv|mp4|avi|m4v|srt|vtt|1080p|720p|2160p|4k|uhd|x264|h264|avc|x265|h265|hevc|av1|aac|ac3|dd5|ddp|ddp5|atmos|dts|dtshd|dtsx|truehd|hdr|hdr10|dovi|web|webdl|webrip|bluray|bdrip|brrip|remux|hdtv|pdtv|proper|repack|multi|dual|eng|ell|gre|sub|subs|cloud|real|debrid)$/.test(
+          t
+        )
     );
 }
 
 function detectReleaseCut(text) {
   const s = String(text || '').toLowerCase();
   if (/(?<![a-z0-9])(bluray|blu-ray|bdrip|brrip|remux)(?![a-z0-9])/.test(s)) return 'bluray';
-  if (/(?<![a-z0-9])(web-?dl|nf[\s._-]*web|amzn|atvp|dsnp|hmax)(?![a-z0-9])/.test(s)) return 'webdl';
+  if (/(?<![a-z0-9])(web-?dl|nf[\s._-]*web|amzn|atvp|dsnp|hmax|web)(?![a-z0-9])/.test(s)) return 'webdl';
   if (/(?<![a-z0-9])(webrip)(?![a-z0-9])/.test(s)) return 'webrip';
   if (/(?<![a-z0-9])(hdtv|pdtv)(?![a-z0-9])/.test(s)) return 'hdtv';
+  return '';
+}
+
+function detectEdition(text) {
+  const s = String(text || '').toLowerCase();
+  if (/(?<![a-z0-9])(extended(?:[\s._-]*cut)?)(?![a-z0-9])/.test(s)) return 'extended';
+  if (/(?<![a-z0-9])(director'?s?[\s._-]*cut)(?![a-z0-9])/.test(s)) return 'directors';
+  if (/(?<![a-z0-9])(unrated)(?![a-z0-9])/.test(s)) return 'unrated';
+  if (/(?<![a-z0-9])(theatrical)(?![a-z0-9])/.test(s)) return 'theatrical';
+  if (/(?<![a-z0-9])(imax)(?![a-z0-9])/.test(s)) return 'imax';
+  if (/(?<![a-z0-9])(remastered)(?![a-z0-9])/.test(s)) return 'remastered';
+  return '';
+}
+
+function detectFpsTag(text) {
+  const s = String(text || '').toLowerCase();
+  if (/(?<![a-z0-9])(23\.976|23976|23\.98|ntsc)(?:[\s._-]*fps)?(?![a-z0-9])/.test(s)) return '23.976';
+  if (/(?<![a-z0-9])(25(?:\.000)?[\s._-]*fps|pal)(?![a-z0-9])/.test(s)) return '25';
+  if (/(?<![a-z0-9])(24(?:\.000)?[\s._-]*fps)(?![a-z0-9])/.test(s)) return '24';
   return '';
 }
 
@@ -3482,11 +4032,17 @@ function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
 
   const subCut = detectReleaseCut(lowerMeta);
   const subGroup = extractReleaseGroup(rawMeta);
+  const subEdition = detectEdition(lowerMeta);
+  const subFps = detectFpsTag(lowerMeta);
   const isGroupMatch = Boolean(
     ctx.videoGroup && (subGroup === ctx.videoGroup || lowerMeta.includes(ctx.videoGroup))
   );
   const isCutMatch = Boolean(ctx.videoCut && subCut && ctx.videoCut === subCut);
   const isCutMismatch = Boolean(ctx.videoCut && subCut && ctx.videoCut !== subCut);
+  const isEditionMatch = Boolean(ctx.videoEdition && subEdition && ctx.videoEdition === subEdition);
+  const isEditionMismatch = Boolean(ctx.videoEdition && subEdition && ctx.videoEdition !== subEdition);
+  const isFpsMatch = Boolean(ctx.videoFps && subFps && ctx.videoFps === subFps);
+  const isFpsMismatch = Boolean(ctx.videoFps && subFps && ctx.videoFps !== subFps);
   const isHashMatch = Boolean(
     ctx.videoHash &&
       (sub.m === 'hash' ||
@@ -3505,6 +4061,8 @@ function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
     (isHashMatch ? 260 : 0) +
     (isGroupMatch ? 220 : 0) +
     (isCutMatch ? 160 : isCutMismatch ? -80 : 0) +
+    (isEditionMatch ? 140 : isEditionMismatch ? -220 : 0) +
+    (isFpsMatch ? 120 : isFpsMismatch ? -260 : 0) +
     tokenMatches * 45 +
     (isGoodRelease ? 75 : 0) +
     (isHumanTranslated ? 40 : 0) +
@@ -3512,8 +4070,12 @@ function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
     (isHearingImpaired ? 60 : 0) -
     (isBadRip ? 500 : 0);
 
-  const isExactSync = !isBadRip && (isHashMatch || isGroupMatch || isCutMatch || tokenMatches >= 2);
-  return { score, fileMeta, isExactSync, isBadRip };
+  const isExactSync =
+    !isBadRip &&
+    !isEditionMismatch &&
+    !isFpsMismatch &&
+    (isHashMatch || isGroupMatch || isCutMatch || tokenMatches >= 2);
+  return { score, fileMeta, isExactSync, isBadRip, subFps, subEdition };
 }
 
 function isTrustedSubtitleUrl(rawUrl) {
@@ -3528,6 +4090,10 @@ function isTrustedSubtitleUrl(rawUrl) {
 
 function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = {}) {
   return new Promise((resolve, reject) => {
+    if (!isTrustedSubtitleUrl(url)) {
+      reject(new Error('Untrusted subtitle redirect URL'));
+      return;
+    }
     let parsed;
     try {
       parsed = new URL(url);
@@ -3535,8 +4101,7 @@ function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = 
       reject(err);
       return;
     }
-    const transport = parsed.protocol === 'https:' ? https : http;
-    const req = transport.request(
+    const req = https.request(
       parsed,
       {
         method: 'GET',
@@ -3551,6 +4116,10 @@ function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = 
         if (status >= 300 && status < 400 && res.headers.location && redirectsLeft > 0) {
           res.resume();
           const nextUrl = new URL(res.headers.location, parsed).toString();
+          if (!isTrustedSubtitleUrl(nextUrl)) {
+            reject(new Error('Untrusted subtitle redirect target'));
+            return;
+          }
           fetchTextWithRedirects(nextUrl, {
             timeoutMs,
             redirectsLeft: redirectsLeft - 1,
@@ -3564,13 +4133,20 @@ function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = 
         }
         const chunks = [];
         let totalLen = 0;
+        let abortedSize = false;
         res.on('data', (chunk) => {
           totalLen += chunk.length;
-          if (totalLen <= 2 * 1024 * 1024) {
-            chunks.push(chunk);
+          if (totalLen > 2 * 1024 * 1024) {
+            abortedSize = true;
+            req.destroy(new Error('Subtitle file exceeds 2MB safety limit'));
+            return;
           }
+          chunks.push(chunk);
         });
-        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        res.on('error', reject);
+        res.on('end', () => {
+          if (!abortedSize) resolve(Buffer.concat(chunks).toString('utf8'));
+        });
       }
     );
     req.on('timeout', () => {
@@ -3581,7 +4157,34 @@ function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = 
   });
 }
 
+function parseSrtTimeMs(rawTime) {
+  const cleaned = String(rawTime || '').trim().split(/\s+/)[0].replace('.', ',');
+  const m = cleaned.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})(?:,(\d{1,3}))?$/);
+  if (!m) return null;
+  const hours = m[1] !== undefined ? Number.parseInt(m[1], 10) : 0;
+  const mins = Number.parseInt(m[2], 10);
+  const secs = Number.parseInt(m[3], 10);
+  const ms = m[4] ? Number.parseInt(m[4].padEnd(3, '0').slice(0, 3), 10) : 0;
+  if (!Number.isFinite(hours) || !Number.isFinite(mins) || !Number.isFinite(secs) || !Number.isFinite(ms)) {
+    return null;
+  }
+  return ((hours * 60 + mins) * 60 + secs) * 1000 + ms;
+}
+
+function formatSrtTimeMs(totalMs) {
+  const clamped = Math.max(0, Math.round(Number(totalMs) || 0));
+  const ms = clamped % 1000;
+  const totalSec = Math.floor(clamped / 1000);
+  const secs = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const mins = totalMin % 60;
+  const hours = Math.floor(totalMin / 60);
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
 function normalizeSrtTime(rawTime) {
+  const ms = parseSrtTimeMs(rawTime);
+  if (ms !== null) return formatSrtTimeMs(ms);
   const cleaned = String(rawTime || '').trim().split(/\s+/)[0].replace('.', ',');
   const parts = cleaned.split(':');
   if (parts.length === 2) {
@@ -3591,6 +4194,16 @@ function normalizeSrtTime(rawTime) {
     return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}:${parts[2]}`;
   }
   return cleaned;
+}
+
+function decodeBasicHtmlEntities(text) {
+  return String(text || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&nbsp;/gi, ' ');
 }
 
 function parseSubtitleCues(rawContent) {
@@ -3615,23 +4228,72 @@ function parseSubtitleCues(rawContent) {
 
     const timingParts = lines[timeIdx].split('-->');
     if (timingParts.length < 2) continue;
-    const start = normalizeSrtTime(timingParts[0]);
-    const end = normalizeSrtTime(timingParts[1]);
-    if (!start || !end) continue;
+    const startMs = parseSrtTimeMs(timingParts[0]);
+    const endMs = parseSrtTimeMs(timingParts[1]);
+    if (startMs === null || endMs === null || endMs <= startMs) continue;
 
-    const cueText = lines
-      .slice(timeIdx + 1)
-      .join(' ')
-      .replace(/<[^>]+>/g, '')
-      .replace(/\{\\[^}]+\}/g, '')
+    const cueText = decodeBasicHtmlEntities(
+      lines
+        .slice(timeIdx + 1)
+        .join(' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\{\\[^}]+\}/g, '')
+    )
       .replace(/\s+/g, ' ')
       .trim();
 
     if (!cueText) continue;
-    cues.push({ timing: `${start} --> ${end}`, text: cueText });
+    cues.push({
+      startMs,
+      endMs,
+      timing: `${formatSrtTimeMs(startMs)} --> ${formatSrtTimeMs(endMs)}`,
+      text: cueText,
+    });
   }
 
-  return cues;
+  return syncSubtitleCues(cues);
+}
+
+function syncSubtitleCues(cues, { offsetMs = 0, fpsFrom = 0, fpsTo = 0 } = {}) {
+  if (!Array.isArray(cues) || cues.length === 0) return [];
+  const rawOffset = Number(offsetMs);
+  const safeOffset = Number.isFinite(rawOffset) ? Math.max(-60_000, Math.min(60_000, rawOffset)) : 0;
+  const fromVal = Number(fpsFrom);
+  const toVal = Number(fpsTo);
+  const hasFpsScale =
+    Number.isFinite(fromVal) &&
+    Number.isFinite(toVal) &&
+    fromVal >= 20 &&
+    fromVal <= 60 &&
+    toVal >= 20 &&
+    toVal <= 60 &&
+    Math.abs(fromVal - toVal) > 0.001;
+  const scale = hasFpsScale ? fromVal / toVal : 1;
+
+  const adjusted = [];
+  for (const cue of cues) {
+    if (!cue) continue;
+    let sMs = typeof cue.startMs === 'number' ? cue.startMs : parseSrtTimeMs(String(cue.timing || '').split('-->')[0]);
+    let eMs = typeof cue.endMs === 'number' ? cue.endMs : parseSrtTimeMs(String(cue.timing || '').split('-->')[1]);
+    if (sMs === null || eMs === null || eMs <= sMs) continue;
+    sMs = Math.max(0, Math.round(sMs * scale + safeOffset));
+    eMs = Math.max(sMs + 250, Math.round(eMs * scale + safeOffset));
+    adjusted.push({ startMs: sMs, endMs: eMs, text: String(cue.text || '').trim() });
+  }
+
+  adjusted.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  for (let i = 1; i < adjusted.length; i++) {
+    if (adjusted[i].startMs < adjusted[i - 1].endMs && adjusted[i - 1].endMs - adjusted[i].startMs <= 300) {
+      adjusted[i - 1].endMs = Math.max(adjusted[i - 1].startMs + 200, adjusted[i].startMs);
+    }
+  }
+
+  return adjusted.map((c) => ({
+    startMs: c.startMs,
+    endMs: c.endMs,
+    timing: `${formatSrtTimeMs(c.startMs)} --> ${formatSrtTimeMs(c.endMs)}`,
+    text: c.text,
+  }));
 }
 
 const CHROME_UA =
@@ -3793,7 +4455,7 @@ async function translateBatchWithRetry(batchCues, sourceLang) {
   return { engine: 'fallback-original', cues: batchCues };
 }
 
-async function translateCuesToGreek(cues, sourceLang = 'en') {
+async function translateCuesToGreek(cues, sourceLang = 'en', { maxTotalMs = 20_000 } = {}) {
   const batches = [];
   let current = [];
   let currentChars = 0;
@@ -3815,10 +4477,16 @@ async function translateCuesToGreek(cues, sourceLang = 'en') {
   // Moderate concurrency (3) avoids datacenter IP rate-limits while still translating an episode in ~2-3s
   const concurrency = Math.min(3, batches.length);
   let cursor = 0;
+  const deadline = Date.now() + Math.max(4000, Number(maxTotalMs) || 20_000);
 
   const worker = async () => {
     while (cursor < batches.length) {
       const myIdx = cursor++;
+      if (Date.now() > deadline) {
+        results[myIdx] = batches[myIdx];
+        enginesUsed.add('budget-fallback');
+        continue;
+      }
       const res = await translateBatchWithRetry(batches[myIdx], sourceLang);
       results[myIdx] = res.cues;
       enginesUsed.add(res.engine);
@@ -3839,13 +4507,17 @@ function formatCuesAsSrt(cues) {
 }
 
 /**
- * Fetches a trusted upstream SRT/VTT subtitle, translates all dialogue cues into Greek
- * preserving exact original timestamps, caches for 24h (ONLY when Greek text succeeded),
- * and returns UTF-8 SubRip text.
+ * Fetches a trusted upstream SRT/VTT subtitle, optionally applies timing offset/FPS sync,
+ * translates dialogue cues into Greek (unless `skipTranslate` is set for already-Greek sync),
+ * caches for 24h, and returns UTF-8 SubRip text.
  */
 async function handleTranslatedSubtitleRequest({
   srcUrl,
   sourceLang = 'en',
+  offsetMs = 0,
+  fpsFrom = 0,
+  fpsTo = 0,
+  skipTranslate = false,
   cache = null,
 }) {
   const cleanUrl = String(srcUrl || '').trim();
@@ -3854,11 +4526,21 @@ async function handleTranslatedSubtitleRequest({
   }
 
   const sl = /^[a-z]{2,3}$/i.test(sourceLang) ? sourceLang.toLowerCase() : 'auto';
-  const cacheKey = `sub_tr_el:v2:${sl}:${cleanUrl}`;
+  const safeOffset = Number.isFinite(Number(offsetMs))
+    ? Math.max(-60_000, Math.min(60_000, Math.round(Number(offsetMs))))
+    : 0;
+  const safeFpsFrom = Number.isFinite(Number(fpsFrom)) ? Number(fpsFrom) : 0;
+  const safeFpsTo = Number.isFinite(Number(fpsTo)) ? Number(fpsTo) : 0;
+  const syncSuffix = `off=${safeOffset}:f=${safeFpsFrom}:t=${safeFpsTo}:tr=${skipTranslate ? 0 : 1}`;
+  const cacheKey = `sub_tr_el:v3:${sl}:${syncSuffix}:${cleanUrl}`;
 
   if (cache) {
     const cached = cache.get(cacheKey);
-    if (typeof cached === 'string' && cached.includes('-->') && /[Α-Ωα-ωάέήίόύώ]/.test(cached)) {
+    if (
+      typeof cached === 'string' &&
+      cached.includes('-->') &&
+      (skipTranslate || /[Α-Ωα-ωάέήίόύώ]/.test(cached))
+    ) {
       return { status: 200, srt: cached, cacheHit: true, engine: 'cache' };
     }
   }
@@ -3867,14 +4549,29 @@ async function handleTranslatedSubtitleRequest({
   if (!promise) {
     promise = (async () => {
       const rawSub = await fetchTextWithRedirects(cleanUrl, { timeoutMs: 10000 });
-      const cues = parseSubtitleCues(rawSub);
-      if (cues.length === 0) {
+      const parsedCues = parseSubtitleCues(rawSub);
+      if (parsedCues.length === 0) {
+        // Fallback: if sync-only and upstream payload is non-empty valid cue text, pass raw through uncached
+        if (skipTranslate && rawSub.trim().length > 0 && rawSub.includes('-->')) {
+          return { srt: rawSub, engine: 'fallback-raw', hasGreek: /[Α-Ωα-ωάέήίόύώ]/.test(rawSub) };
+        }
         throw new Error('No subtitle cues found in upstream file');
       }
-      const { cues: translatedCues, engine } = await translateCuesToGreek(cues, sl);
-      const srt = formatCuesAsSrt(translatedCues);
+      const syncedCues = syncSubtitleCues(parsedCues, {
+        offsetMs: safeOffset,
+        fpsFrom: safeFpsFrom,
+        fpsTo: safeFpsTo,
+      });
+      let finalCues = syncedCues;
+      let engine = 'sync-only';
+      if (!skipTranslate) {
+        const translated = await translateCuesToGreek(syncedCues, sl);
+        finalCues = translated.cues;
+        engine = translated.engine;
+      }
+      const srt = formatCuesAsSrt(finalCues);
       const hasGreek = /[Α-Ωα-ωάέήίόύώ]/.test(srt);
-      if (cache && srt.includes('-->') && hasGreek) {
+      if (cache && srt.includes('-->') && (skipTranslate || hasGreek)) {
         cache.set(cacheKey, srt, TRANSLATION_CACHE_TTL_MS);
       }
       return { srt, engine, hasGreek };
@@ -3899,11 +4596,93 @@ async function handleTranslatedSubtitleRequest({
 /**
  * Handles live Stremio subtitle requests (`/subtitles/:type/:id.json` & `/:extra.json`).
  * 1) Fetches Greek (`ell`) subtitles in parallel from OpenSubtitles v3 & OpenSubtitles PRO.
- * 2) Fixes movie & series scoring (reads `sub.title`, penalizes TELESYNC/CAM/CD1 rips, rewards BluRay/WEB-DL).
+ * 2) Scores release cut, edition, FPS, group, and file hash to prioritize synced Greek tracks first.
  * 3) Guarantees 100% Greek coverage on EVERY series episode & movie by automatically providing
  *    release-matched on-the-fly Greek translated tracks (`/api/subtitles/translate.srt`) whenever
- *    human Greek subtitles are missing (e.g. Fauda S03E01) or as synced backups.
+ *    human Greek subtitles are missing or low-quality CAM/TS rips.
  */
+function buildSubtitleTrackList({
+  greekCandidates = [],
+  fallbackSourceCandidates = [],
+  cleanOrigin = '',
+  videoFps = '',
+} = {}) {
+  const sortedGreek = [...greekCandidates].sort(
+    (a, b) => Number(Boolean(a.isBadRip)) - Number(Boolean(b.isBadRip)) || (b.score || 0) - (a.score || 0)
+  );
+  const sortedFallbacks = [...fallbackSourceCandidates].sort((a, b) => (b.score || 0) - (a.score || 0));
+
+  const goodGreek = sortedGreek.filter((c) => !c.isBadRip);
+  const badRipGreek = sortedGreek.filter((c) => c.isBadRip);
+
+  const finalSubtitles = [];
+  for (const item of goodGreek) {
+    if (finalSubtitles.length >= 8) break;
+    const entryUrl = String(item?.entry?.url || '').trim();
+    const canAutoFpsSync = Boolean(
+      videoFps &&
+        item.subFps &&
+        videoFps !== item.subFps &&
+        cleanOrigin &&
+        isTrustedSubtitleUrl(entryUrl)
+    );
+    if (canAutoFpsSync) {
+      const syncUrl = `${cleanOrigin}/api/subtitles/sync.srt?src=${encodeURIComponent(
+        entryUrl
+      )}&fpsFrom=${encodeURIComponent(item.subFps)}&fpsTo=${encodeURIComponent(videoFps)}`;
+      finalSubtitles.push({
+        id: `bestplay-sync-el-${item.entry.id}`,
+        url: syncUrl,
+        lang: 'ell',
+        label: `🇬🇷 Ελληνικά (Auto-FPS Sync ${item.subFps}→${videoFps} · BestPlay) · ${item.fileMeta || ''}`.trim(),
+      });
+      if (finalSubtitles.length < 8) {
+        finalSubtitles.push({
+          ...item.entry,
+          label: `${item.entry.label} [Fallback Raw]`,
+        });
+      }
+    } else {
+      finalSubtitles.push(item.entry);
+    }
+  }
+
+  // Always attach on-the-fly Auto-Translated Greek tracks:
+  // - Top 3 when 0 good human Greek subtitles exist -> instant synced Greek playback before any CAM/TS sub!
+  // - 2 synced backup tracks after good human Greek -> guarantees sync on every movie/series!
+  if (cleanOrigin && sortedFallbacks.length > 0) {
+    const maxTranslated = goodGreek.length === 0 ? 3 : 2;
+    const seenFallbackUrls = new Set();
+    let added = 0;
+
+    for (const fb of sortedFallbacks) {
+      if (added >= maxTranslated) break;
+      if (seenFallbackUrls.has(fb.url)) continue;
+      seenFallbackUrls.add(fb.url);
+      added++;
+
+      const translateUrl = `${cleanOrigin}/api/subtitles/translate.srt?src=${encodeURIComponent(
+        fb.url
+      )}&sl=${encodeURIComponent(fb.sourceLang)}`;
+      const syncTag = fb.isExactSync ? 'Auto-Sync Μετάφραση' : 'Αυτόματη Μετάφραση';
+
+      finalSubtitles.push({
+        id: `bestplay-tr-el-${fb.id}`,
+        url: translateUrl,
+        lang: 'ell',
+        label: `🇬🇷 Ελληνικά (${syncTag} · BestPlay) · ${fb.fileMeta}`,
+      });
+    }
+  }
+
+  for (const item of badRipGreek) {
+    if (finalSubtitles.length >= 10) break;
+    finalSubtitles.push(item.entry);
+  }
+
+  return finalSubtitles.slice(0, 10);
+}
+
 async function handleSubtitlesRequest({
   type,
   id,
@@ -3912,14 +4691,43 @@ async function handleSubtitlesRequest({
   cache = null,
   cacheTtlMs = 300_000,
   httpTimeoutMs = 4500,
+  tmdbApiKey = '',
 }) {
-  const cleanId = String(id || '').trim();
-  if (!VALID_TYPES.has(type) || !IMDB_ID_RE.test(cleanId)) {
+  let cleanId = String(id || '').trim();
+  if (!VALID_TYPES.has(type) || !SUBTITLE_ID_RE.test(cleanId)) {
     return {
       payload: { subtitles: [] },
       cacheHit: false,
       cacheControl: getCacheControlHeader('subtitles'),
     };
+  }
+
+  if (/^tmdb:/i.test(cleanId)) {
+    const cleanTmdbKey = String(tmdbApiKey || process.env.TMDB_API_KEY || '').trim();
+    if (!cleanTmdbKey) {
+      return {
+        payload: { subtitles: [] },
+        cacheHit: false,
+        cacheControl: getCacheControlHeader('subtitles'),
+      };
+    }
+    const parts = cleanId.split(':');
+    const resolved = await fetchTmdbMetadata({
+      queryType: type,
+      tmdbRawId: `${parts[0]}:${parts[1] || ''}`,
+      tmdbApiKey: cleanTmdbKey,
+      cache,
+      timeoutMs: Math.min(Number(httpTimeoutMs) || 4500, 2500),
+    });
+    if (!resolved?.imdbId || !/^tt\d+$/i.test(resolved.imdbId)) {
+      return {
+        payload: { subtitles: [] },
+        cacheHit: false,
+        cacheControl: getCacheControlHeader('subtitles'),
+      };
+    }
+    const seSuffix = parts.length >= 4 ? `:${parts[2]}:${parts[3]}` : '';
+    cleanId = `${resolved.imdbId}${seSuffix}`;
   }
 
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
@@ -3929,6 +4737,8 @@ async function handleSubtitlesRequest({
     releaseTokens: tokenizeFilename(videoFilename),
     videoCut: detectReleaseCut(videoFilename),
     videoGroup: extractReleaseGroup(videoFilename),
+    videoEdition: detectEdition(videoFilename),
+    videoFps: detectFpsTag(videoFilename),
     videoHash,
   };
 
@@ -3993,7 +4803,7 @@ async function handleSubtitlesRequest({
         if (seenUrls.has(subUrl)) continue;
         seenUrls.add(subUrl);
 
-        const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
+        const { score, fileMeta, isExactSync, isBadRip, subFps, subEdition } = scoreSubtitleCandidate(
           sub,
           sourceName,
           priorityBoost,
@@ -4005,6 +4815,11 @@ async function handleSubtitlesRequest({
 
         greekCandidates.push({
           score,
+          fileMeta,
+          isExactSync,
+          isBadRip,
+          subFps,
+          subEdition,
           entry: {
             id: String(sub.id || `el-${greekCandidates.length + 1}`),
             url: subUrl,
@@ -4047,44 +4862,14 @@ async function handleSubtitlesRequest({
     collect(proEngResp?.subtitles, 'OpenSubtitles PRO EN', 100, true);
   }
 
-  greekCandidates.sort((a, b) => b.score - a.score);
-  fallbackSourceCandidates.sort((a, b) => b.score - a.score);
+  const finalSubtitles = buildSubtitleTrackList({
+    greekCandidates,
+    fallbackSourceCandidates,
+    cleanOrigin,
+    videoFps: ctx.videoFps,
+  });
 
-  const finalSubtitles = [];
-  const maxHuman = greekCandidates.length > 0 ? 8 : 0;
-  for (const item of greekCandidates.slice(0, maxHuman)) {
-    finalSubtitles.push(item.entry);
-  }
-
-  // Always attach on-the-fly Auto-Translated Greek tracks:
-  // - Top 3 when 0 human Greek subtitles exist (e.g. Fauda S03E01) -> instant automatic Greek playback!
-  // - 2 synced backup tracks at the end when human Greek exists -> guarantees sync on every movie/series!
-  if (cleanOrigin && fallbackSourceCandidates.length > 0) {
-    const maxTranslated = greekCandidates.length === 0 ? 3 : 2;
-    const seenFallbackUrls = new Set();
-    let added = 0;
-
-    for (const fb of fallbackSourceCandidates) {
-      if (added >= maxTranslated) break;
-      if (seenFallbackUrls.has(fb.url)) continue;
-      seenFallbackUrls.add(fb.url);
-      added++;
-
-      const translateUrl = `${cleanOrigin}/api/subtitles/translate.srt?src=${encodeURIComponent(
-        fb.url
-      )}&sl=${encodeURIComponent(fb.sourceLang)}`;
-      const syncTag = fb.isExactSync ? 'Auto-Sync Μετάφραση' : 'Αυτόματη Μετάφραση';
-
-      finalSubtitles.push({
-        id: `bestplay-tr-el-${fb.id}`,
-        url: translateUrl,
-        lang: 'ell',
-        label: `🇬🇷 Ελληνικά (${syncTag} · BestPlay) · ${fb.fileMeta}`,
-      });
-    }
-  }
-
-  const payload = { subtitles: finalSubtitles.slice(0, 10) };
+  const payload = { subtitles: finalSubtitles };
 
   if (cache && payload.subtitles.length > 0) {
     cache.set(cacheKey, payload, cacheTtlMs);
@@ -4097,7 +4882,15 @@ async function handleSubtitlesRequest({
   };
 }
 
-  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest };
+  return {
+    handleSubtitlesRequest,
+    handleTranslatedSubtitleRequest,
+    scoreSubtitleCandidate,
+    parseSubtitleCues,
+    syncSubtitleCues,
+    formatCuesAsSrt,
+    buildSubtitleTrackList,
+  };
 })();
 
 export {
@@ -4105,6 +4898,19 @@ export {
   handleStreamRequest,
   handleSubtitlesRequest,
   handleTranslatedSubtitleRequest,
+  scoreSubtitleCandidate,
+  parseSubtitleCues,
+  syncSubtitleCues,
+  formatCuesAsSrt,
+  buildSubtitleTrackList,
+  normalizeMetas,
+  dedupeMetas,
+  enrichCatalogMetas,
+  sealConfigSegment,
+  unsealConfigSegment,
+  parseProfileSegment,
+  parseAddonConfigSegment,
+  redactTokenInLog,
   handleCatalogRequest,
   handleMetaRequest,
   buildManifest,
@@ -4224,9 +5030,14 @@ function isValidAccessToken(provided, expected) {
 function redactTokenInLog(rawUrl, envConfig = {}) {
   let s = String(rawUrl || '/');
   s = s.replace(/\/k\/[^/?#]+/gi, '/k/[REDACTED]');
+  s = s.replace(/bp1\.[A-Za-z0-9_-]+/gi, 'bp1.[REDACTED]');
+  s = s.replace(/\b(realdebrid|alldebrid|premiumize|torbox)=[^/|&\s]+/gi, '$1=[REDACTED]');
+  s = s.replace(/\b(api_key)=[^&\s]+/gi, '$1=[REDACTED]');
   const secrets = [
     envConfig.accessToken,
     process.env.ACCESS_TOKEN,
+    envConfig.linkEncryptionSecret,
+    process.env.LINK_ENCRYPTION_SECRET,
     envConfig.debridApiKey,
     process.env.REAL_DEBRID_API_KEY,
     process.env.DEBRID_API_KEY,
@@ -4331,27 +5142,109 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
 
       let pathname = rawPathname;
       let tokenPrefix = '';
-      if (accessToken) {
-        const kMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
-        const directMatch = !kMatch ? rawPathname.match(/^\/([^/]+)(\/.*)?$/) : null;
-        const tokMatch = kMatch || directMatch;
-        let providedToken = '';
-        if (tokMatch) {
-          try { providedToken = decodeURIComponent(tokMatch[1] || ''); } catch { providedToken = ''; }
-        }
-        if (!tokMatch || !isValidAccessToken(providedToken, accessToken)) {
-          sendJson(res, 403, { error: 'Private addon — access denied' }, { cacheControl: 'no-store' });
+      let sealedSegment = '';
+      let sealedProfile = null;
+      let authenticatedBySealed = false;
+
+      const sealedPrefixMatch = rawPathname.match(/^\/(bp1\.[A-Za-z0-9_-]+)(\/.*)?$/);
+      if (sealedPrefixMatch) {
+        const unsealed = unsealConfigSegment(sealedPrefixMatch[1], envConfig);
+        if (!unsealed) {
+          sendJson(res, 403, { error: 'Private addon — invalid encrypted install link' }, { cacheControl: 'no-store' });
           return;
         }
-        tokenPrefix = kMatch ? `/k/${encodeURIComponent(accessToken)}` : `/${encodeURIComponent(accessToken)}`;
-        pathname = tokMatch[2] || '/';
-      } else {
-        const kMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
-        if (kMatch) pathname = kMatch[2] || '/';
+        sealedSegment = sealedPrefixMatch[1];
+        sealedProfile = unsealed.profile;
+        tokenPrefix = `/${sealedSegment}`;
+        pathname = sealedPrefixMatch[2] || '/';
+        authenticatedBySealed = true;
+      }
+
+      if (!authenticatedBySealed) {
+        if (accessToken) {
+          const kMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
+          const directMatch = !kMatch ? rawPathname.match(/^\/([^/]+)(\/.*)?$/) : null;
+          const tokMatch = kMatch || directMatch;
+          let providedToken = '';
+          if (tokMatch) {
+            try { providedToken = decodeURIComponent(tokMatch[1] || ''); } catch { providedToken = ''; }
+          }
+          if (!tokMatch || !isValidAccessToken(providedToken, accessToken)) {
+            sendJson(res, 403, { error: 'Private addon — access denied' }, { cacheControl: 'no-store' });
+            return;
+          }
+          tokenPrefix = kMatch ? `/k/${encodeURIComponent(accessToken)}` : `/${encodeURIComponent(accessToken)}`;
+          pathname = tokMatch[2] || '/';
+        } else {
+          const kMatch = rawPathname.match(/^\/k\/([^/]+)(\/.*)?$/);
+          if (kMatch) pathname = kMatch[2] || '/';
+        }
       }
 
       const origin = resolveOrigin(req, listenPort, envConfig);
       const authOrigin = `${origin}${tokenPrefix}`;
+
+      if (pathname === '/health') { sendJson(res, 200, { ok: true, status: 'healthy' }, { cacheControl: 'no-store' }); return; }
+
+      if (pathname === '/api/config/seal' && req.method === 'POST') {
+        if (!getLinkEncryptionKey(envConfig)) {
+          sendJson(res, 503, { error: 'Server LINK_ENCRYPTION_SECRET or ACCESS_TOKEN is not configured' }, { cacheControl: 'no-store' });
+          return;
+        }
+        const MAX_BODY = 8192;
+        const rawBody = await new Promise((resolve, reject) => {
+          const chunks = [];
+          let total = 0;
+          let aborted = false;
+          req.on('data', (chunk) => {
+            total += chunk.length;
+            if (total > MAX_BODY) {
+              aborted = true;
+              const err = new Error('PAYLOAD_TOO_LARGE');
+              req.destroy(err);
+              reject(err);
+              return;
+            }
+            chunks.push(chunk);
+          });
+          req.on('end', () => {
+            if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+          });
+          req.on('error', reject);
+        }).catch((err) => (err?.message === 'PAYLOAD_TOO_LARGE' ? '__TOO_LARGE__' : '__READ_ERR__'));
+
+        if (rawBody === '__TOO_LARGE__') {
+          sendJson(res, 413, { error: 'Request payload exceeds 8 KB limit' }, { cacheControl: 'no-store' });
+          return;
+        }
+        if (rawBody === '__READ_ERR__') {
+          sendJson(res, 400, { error: 'Unable to read request body' }, { cacheControl: 'no-store' });
+          return;
+        }
+        let bodyObj;
+        try {
+          bodyObj = JSON.parse(rawBody || '{}');
+        } catch {
+          sendJson(res, 400, { error: 'Invalid JSON payload' }, { cacheControl: 'no-store' });
+          return;
+        }
+        if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) {
+          sendJson(res, 400, { error: 'Expected JSON object for profile configuration' }, { cacheControl: 'no-store' });
+          return;
+        }
+        const segment = sealConfigSegment(bodyObj, envConfig);
+        if (!segment) {
+          sendJson(res, 503, { error: 'Encryption secret unavailable' }, { cacheControl: 'no-store' });
+          return;
+        }
+        sendJson(
+          res,
+          200,
+          { ok: true, segment, manifestUrl: `${origin}/${segment}/manifest.json` },
+          { cacheControl: 'no-store' }
+        );
+        return;
+      }
 
       if (pathname === '/' || pathname === '') {
         res.statusCode = 302;
@@ -4366,6 +5259,8 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           status: 'active',
           version: manifest.version,
           privateTokenLocked: Boolean(accessToken),
+          encryptedLinksEnabled: Boolean(getLinkEncryptionKey(envConfig)),
+          urlDebridKeysDisabled: !envConfig.allowUrlDebridKeys,
           failClosedDebrid: Boolean(process.env.RENDER) || String(process.env.REQUIRE_DEBRID || '').toLowerCase() === 'true',
           manifestUrl: `${authOrigin}/manifest.json`,
           bestPlayHtmlUrl: `${authOrigin}/bestplay-config_Version10.html`,
@@ -4375,17 +5270,25 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       }
 
       if (pathname === '/api/rd/status') {
+        const statusCacheKey = 'rd_status_v1';
+        const cachedStatus = cache.get(statusCacheKey);
+        if (cachedStatus) {
+          sendJson(res, 200, cachedStatus, { cacheControl: 'no-store', cacheStatus: 'HIT' });
+          return;
+        }
         const rdKey = envConfig.debridApiKey || process.env.REAL_DEBRID_API_KEY || process.env.DEBRID_API_KEY || '';
         const u = await rdApiRequest('/user', rdKey);
         const premiumSec = Number(u.data?.premium || 0);
-        sendJson(res, 200, {
+        const statusPayload = {
           ok: u.status === 200,
           premium: u.data?.type === 'premium',
           premiumDays: premiumSec > 0 ? Math.round(premiumSec / 86400) : 0,
           privateTokenLocked: Boolean(accessToken),
           failClosedDebrid: true,
           zeroP2P: true,
-        }, { cacheControl: 'no-store' });
+        };
+        if (u.status === 200) cache.set(statusCacheKey, statusPayload, 30_000);
+        sendJson(res, 200, statusPayload, { cacheControl: 'no-store', cacheStatus: 'MISS' });
         return;
       }
 
@@ -4425,8 +5328,8 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           return;
         }
         const seg = String(manifestMatch[1] || '');
-        const profileOpts = parseProfileSegment(seg) || {};
-        const manifestKey = `manifest:v12.3:${seg || 'default'}:${origin}`;
+        const profileOpts = (seg ? parseProfileSegment(seg, envConfig) : null) || sealedProfile || {};
+        const manifestKey = `manifest:v12.5:${seg || sealedSegment || 'default'}:${origin}`;
         let manifest = cache.get(manifestKey);
         const cacheHit = Boolean(manifest);
         if (!manifest) {
@@ -4448,7 +5351,16 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       if (catalogMatch) {
         const check = sanitizeStremioParams({ configStr: catalogMatch[1] || '', type: catalogMatch[2] || '', id: catalogMatch[3] || '', extra: catalogMatch[4] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
-        const result = await handleCatalogRequest({ type: check.type, id: check.id, extra: check.extra, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs });
+        const result = await handleCatalogRequest({
+          type: check.type,
+          id: check.id,
+          extra: check.extra,
+          cache,
+          cacheTtlMs,
+          httpTimeoutMs: envConfig.httpTimeoutMs,
+          tmdbApiKey: envConfig.tmdbApiKey,
+          tmdbWatchRegion: envConfig.tmdbWatchRegion,
+        });
         sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
       }
@@ -4457,7 +5369,14 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       if (metaMatch) {
         const check = sanitizeStremioParams({ configStr: metaMatch[1] || '', type: metaMatch[2] || '', id: metaMatch[3] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
-        const result = await handleMetaRequest({ type: check.type, id: check.id, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs });
+        const result = await handleMetaRequest({
+          type: check.type,
+          id: check.id,
+          cache,
+          cacheTtlMs,
+          httpTimeoutMs: envConfig.httpTimeoutMs,
+          tmdbApiKey: envConfig.tmdbApiKey,
+        });
         sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
       }
@@ -4467,18 +5386,52 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         const check = sanitizeStremioParams({ configStr: streamMatch[1] || '', type: streamMatch[2] || '', id: streamMatch[3] || '', extra: streamMatch[4] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
         const result = await handleStreamRequest({
-          type: check.type, id: check.id, configStr: check.configStr, envConfig, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs,
+          type: check.type,
+          id: check.id,
+          configStr: check.configStr || sealedSegment,
+          profileOverride: check.configStr ? null : sealedProfile,
+          envConfig,
+          cache,
+          cacheTtlMs,
+          httpTimeoutMs: envConfig.httpTimeoutMs,
           simulateTimeout: parsedUrl.searchParams.get('simulateTimeout') === '1',
         });
         if (parsedUrl.searchParams.get('simulateTimeout') !== '1' && Array.isArray(result.payload?.streams) && result.payload.streams.length > 0) {
           try {
-            const topFile = result.payload.streams[0]?.behaviorHints?.filename || '';
-            const subExtra = topFile ? `filename=${encodeURIComponent(topFile)}` : '';
-            const subRes = await handleSubtitlesRequest({ type: check.type, id: check.id, extra: subExtra, origin: authOrigin, cache, cacheTtlMs, httpTimeoutMs: 2800 });
-            const greekSubs = Array.isArray(subRes?.payload?.subtitles) ? subRes.payload.subtitles : [];
-            if (greekSubs.length > 0) {
-              result.payload = { ...result.payload, streams: result.payload.streams.map((st) => ({ ...st, subtitles: greekSubs.slice(0, 5) })) };
-              const firstSubUrl = String(greekSubs[0]?.url || '');
+            const uniqueFiles = [];
+            for (const st of result.payload.streams) {
+              const fn = String(st?.behaviorHints?.filename || '').trim();
+              if (!uniqueFiles.includes(fn)) uniqueFiles.push(fn);
+              if (uniqueFiles.length >= 2) break;
+            }
+            const subResults = await Promise.all(
+              uniqueFiles.map((fn) =>
+                handleSubtitlesRequest({
+                  type: check.type,
+                  id: check.id,
+                  extra: fn ? `filename=${encodeURIComponent(fn)}` : '',
+                  origin: authOrigin,
+                  cache,
+                  cacheTtlMs,
+                  httpTimeoutMs: 2800,
+                }).catch(() => null)
+              )
+            );
+            const subsByFile = new Map();
+            uniqueFiles.forEach((fn, idx) => {
+              const subs = Array.isArray(subResults[idx]?.payload?.subtitles) ? subResults[idx].payload.subtitles : [];
+              if (subs.length > 0) subsByFile.set(fn, subs.slice(0, 5));
+            });
+            const fallbackSubs = subsByFile.values().next().value || [];
+            if (fallbackSubs.length > 0) {
+              result.payload = {
+                ...result.payload,
+                streams: result.payload.streams.map((st) => {
+                  const fn = String(st?.behaviorHints?.filename || '').trim();
+                  return { ...st, subtitles: subsByFile.get(fn) || fallbackSubs };
+                }),
+              };
+              const firstSubUrl = String(fallbackSubs[0]?.url || '');
               if (firstSubUrl.includes('/api/subtitles/translate.srt')) {
                 try {
                   const u = new URL(firstSubUrl);
@@ -4494,12 +5447,29 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
-      if (/^(?:\/[^/]+)?\/api\/subtitles\/translate\.srt$/.test(pathname)) {
+      if (/^(?:\/[^/]+)?\/api\/subtitles\/(?:translate|sync)\.srt$/.test(pathname)) {
+        const isSyncOnly = pathname.endsWith('/sync.srt');
         const srcUrl = parsedUrl.searchParams.get('src') || '';
         const sourceLang = parsedUrl.searchParams.get('sl') || 'en';
-        const trResult = await handleTranslatedSubtitleRequest({ srcUrl, sourceLang, cache });
+        const offsetMs = parsedUrl.searchParams.get('offset') || '0';
+        const fpsFrom = parsedUrl.searchParams.get('fpsFrom') || '0';
+        const fpsTo = parsedUrl.searchParams.get('fpsTo') || '0';
+        const trResult = await handleTranslatedSubtitleRequest({
+          srcUrl,
+          sourceLang,
+          offsetMs,
+          fpsFrom,
+          fpsTo,
+          skipTranslate: isSyncOnly,
+          cache,
+        });
         if (trResult.status !== 200 || !trResult.srt) {
-          sendJson(res, trResult.status || 502, { error: { message: trResult.error || 'Subtitle translation unavailable' } });
+          sendJson(
+            res,
+            trResult.status || 502,
+            { error: { message: trResult.error || 'Subtitle translation unavailable' } },
+            { cacheControl: 'no-store' }
+          );
           return;
         }
         const buf = Buffer.from(trResult.srt, 'utf8');
@@ -4517,7 +5487,16 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       if (subMatch) {
         const check = sanitizeStremioParams({ configStr: subMatch[1] || '', type: subMatch[2] || '', id: subMatch[3] || '', extra: subMatch[4] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
-        const result = await handleSubtitlesRequest({ type: check.type, id: check.id, extra: check.extra, origin: authOrigin, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs });
+        const result = await handleSubtitlesRequest({
+          type: check.type,
+          id: check.id,
+          extra: check.extra,
+          origin: authOrigin,
+          cache,
+          cacheTtlMs,
+          httpTimeoutMs: envConfig.httpTimeoutMs,
+          tmdbApiKey: envConfig.tmdbApiKey,
+        });
         sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
       }
@@ -4554,9 +5533,12 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
   };
 }
 
-async function startAddonServer({ ports } = {}) {
+async function startAddonServer({ ports, envOverrides } = {}) {
   await loadEnv(__dirname);
-  const envConfig = getConfig();
+  const envConfig =
+    envOverrides && typeof envOverrides === 'object'
+      ? { ...getConfig(), ...envOverrides }
+      : getConfig();
   const cache = new AddonCache({ maxEntries: 500, defaultTtlMs: envConfig.cacheTtlSeconds * 1000 });
   const targetPorts = Array.isArray(ports)
     ? ports.filter((p) => Number(p) > 0)

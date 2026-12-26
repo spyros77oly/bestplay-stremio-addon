@@ -53,14 +53,21 @@ Configure secrets **server-side only** via `.env` (never commit `.env` to git):
 
 ```env
 PORT=3000
+HOST=127.0.0.1
 REAL_DEBRID_API_KEY=your_real_debrid_api_key
 TMDB_API_KEY=your_tmdb_api_key
+TMDB_WATCH_REGION=GR
 ACCESS_TOKEN=optional_private_access_token
+LINK_ENCRYPTION_SECRET=optional_32byte_random_secret_for_encrypted_links
 REQUIRE_DEBRID=true
+ALLOW_URL_DEBRID_KEYS=false
+MAX_STREAM_RESULTS=1
 APP_URL=https://your-deployment.example.com
 CACHE_TTL_SECONDS=300
 HTTP_TIMEOUT_MS=4000
 ```
+
+See [`.env.example`](./.env.example) for the complete template.
 
 ---
 
@@ -76,9 +83,11 @@ HTTP_TIMEOUT_MS=4000
 | `GET /catalog/:type/:id.json` | Catalog endpoint (supports `extra` like `search`, `genre`, `skip`) |
 | `GET /meta/:type/:id.json` | Metadata endpoint |
 | `GET /stream/:type/:id.json` | Ranked stream endpoint with attached Greek subtitles |
-| `GET /subtitles/:type/:id.json` | Greek subtitles endpoint |
+| `GET /subtitles/:type/:id.json` | Greek subtitles endpoint (auto-FPS sync & `tmdb:` resolution when `TMDB_API_KEY` is set) |
+| `GET /api/subtitles/sync.srt?src=...&offset=...&fpsFrom=...&fpsTo=...` | Deterministic SRT timing offset/FPS sync with raw fallback |
 | `GET /api/subtitles/translate.srt?src=...&sl=en` | On-demand Greek SRT subtitle translation |
-| `GET /api/rd/status` | Real-Debrid premium status summary |
+| `POST /api/config/seal` | Creates an AES-256-GCM encrypted private install link (`bp1.*`) without storing secrets |
+| `GET /api/rd/status` | Real-Debrid premium status summary (cached 30s) |
 
 ---
 
@@ -103,6 +112,10 @@ bestplay-stremio-addon/
 ```
 
 ---
+
+## Security & Evaluation Report
+
+See [`docs/EVALUATION_QUANTUM_SUBTITLE_SYNC_STREAMLIST.md`](./docs/EVALUATION_QUANTUM_SUBTITLE_SYNC_STREAMLIST.md) for the full license, API/ToS, and security evaluation of ideas from **Quantum**, **Subtitle Sync**, and **StreamList (Stremlist)** — including what was safely implemented vs what remains strictly report-only.
 
 ## Roadmap
 
