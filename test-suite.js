@@ -4,10 +4,12 @@ import {
   buildManifest,
   validateManifest,
   filterAndRankStreams,
+  resolveSubtitleTimeoutBudget,
   startAddonServer,
 } from './server.js';
 import {
   isGreekLang,
+  computeReleaseMatchBonus,
   rankSubtitlesGreekFirst,
   convertAssToSrt,
   cleanSubtitleText,
@@ -184,6 +186,98 @@ await test('cleanSubtitleText removes ads, optionally strips HI, converts ASS, a
 
   const onlyAds = '1\n00:00:01,000 --> 00:00:02,000\nopensubtitles.org\n';
   assert.equal(cleanSubtitleText(onlyAds), onlyAds);
+});
+
+// --- Targeted Hardening Tests (Audit Fixes) ---
+await test('convertAssToSrt preserves Greek dialogue containing commas', () => {
+  const ass = [
+    '[Script Info]',
+    'Title: Greek Comma Test',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 0,0:00:05.10,0:00:08.25,Default,,0,0,0,,{\\i1}Καλησπέρα, φίλε, πώς είσαι;',
+  ].join('\n');
+  const srt = convertAssToSrt(ass);
+  assert.match(srt, /^1\n00:00:05,100 --> 00:00:08,250\nΚαλησπέρα, φίλε, πώς είσαι;\n$/);
+});
+
+await test('computeReleaseMatchBonus validates videoSize edge cases safely', () => {
+  const baseSub = { lang: 'el', title: 'Movie', url: 'https://example.com/a' };
+  const exact = computeReleaseMatchBonus(
+    { ...baseSub, videoSize: 4000000000 },
+    { videoSize: 4000000000 },
+  );
+  const close = computeReleaseMatchBonus(
+    { ...baseSub, videoSize: 4030000000 },
+    { videoSize: 4000000000 },
+  );
+  assert.equal(exact, 140);
+  assert.equal(close, 70);
+
+  for (const badSize of [NaN, 0, -100, Infinity, -Infinity]) {
+    assert.equal(
+      computeReleaseMatchBonus({ ...baseSub, videoSize: badSize }, { videoSize: 4000000000 }),
+      0,
+    );
+    assert.equal(
+      computeReleaseMatchBonus({ ...baseSub, videoSize: 4000000000 }, { videoSize: badSize }),
+      0,
+    );
+  }
+});
+
+await test('cleanSubtitleText converts ASS end-to-end, strips ad cues, and keeps Greek text', () => {
+  const ass = [
+    '[Script Info]',
+    'Title: E2E ASS Test',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Advertise your product or brand here - opensubtitles.org',
+    'Dialogue: 0,0:00:04.00,0:00:06.50,Default,,0,0,0,,{\\an2}Έλα μαζί μου, γρήγορα!',
+  ].join('\n');
+  const cleaned = cleanSubtitleText(ass, { stripAds: true, stripHi: false });
+  assert.doesNotMatch(cleaned, /opensubtitles\.org/i);
+  assert.match(cleaned, /^1\n00:00:04,000 --> 00:00:06,500\nΈλα μαζί μου, γρήγορα!\n$/);
+});
+
+await test('resolveSubtitleTimeoutBudget honors 1800ms inline prefetch and guards invalid values', () => {
+  assert.equal(resolveSubtitleTimeoutBudget(1800), 1800);
+  assert.equal(resolveSubtitleTimeoutBudget(4000), 4000);
+  assert.equal(resolveSubtitleTimeoutBudget(100), 500);
+  assert.equal(resolveSubtitleTimeoutBudget(12000), 6000);
+  assert.equal(resolveSubtitleTimeoutBudget(undefined), 5000);
+  assert.equal(resolveSubtitleTimeoutBudget(0), 5000);
+  assert.equal(resolveSubtitleTimeoutBudget(-500), 5000);
+  assert.equal(resolveSubtitleTimeoutBudget(NaN), 5000);
+  assert.equal(resolveSubtitleTimeoutBudget(Infinity), 5000);
+});
+
+await test('filterAndRankStreams produces identical clean bingeGroup across episodes of same release', () => {
+  const ep1 = filterAndRankStreams(
+    [
+      {
+        name: '[RD+] 1080p',
+        title: 'Drama.Show.S01E01.1080p.WEB-DL.x264.DDP5.1-GRP.mkv\n👤 30 💾 1.6 GB',
+        url: 'https://real-debrid.com/s01e01.mkv',
+      },
+    ],
+    { type: 'series', hasDebrid: true, maxSizeGb: 40 },
+  );
+  const ep2 = filterAndRankStreams(
+    [
+      {
+        name: '[RD+] 1080p',
+        title: 'Drama.Show.S01E02.1080p.WEB-DL.x264.DDP5.1-GRP.mkv\n👤 25 💾 1.7 GB',
+        url: 'https://real-debrid.com/s01e02.mkv',
+      },
+    ],
+    { type: 'series', hasDebrid: true, maxSizeGb: 40 },
+  );
+  const bg1 = ep1.streams[0]?.behaviorHints?.bingeGroup || '';
+  const bg2 = ep2.streams[0]?.behaviorHints?.bingeGroup || '';
+  assert.ok(bg1.length > 0, 'Expected non-empty bingeGroup');
+  assert.equal(bg1, bg2);
+  assert.doesNotMatch(bg1, /\s|undefined|null/i);
 });
 
 // --- Integration Tests: Live HTTP Endpoints ---

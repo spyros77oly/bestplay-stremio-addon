@@ -3396,7 +3396,7 @@ async function handleStreamRequest({
   return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
 })();
 
-const { handleSubtitlesRequest, handleTranslatedSubtitleRequest } = (() => {
+const { handleSubtitlesRequest, handleTranslatedSubtitleRequest, resolveSubtitleTimeoutBudget } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
 const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
@@ -3909,6 +3909,13 @@ async function handleTranslatedSubtitleRequest({
  *    release-matched on-the-fly Greek translated tracks (`/api/subtitles/translate.srt`) whenever
  *    human Greek subtitles are missing (e.g. Fauda S03E01) or as synced backups.
  */
+function resolveSubtitleTimeoutBudget(httpTimeoutMs) {
+  const rawTimeout = Number(httpTimeoutMs);
+  return Number.isFinite(rawTimeout) && rawTimeout > 0
+    ? Math.max(500, Math.min(rawTimeout, 6000))
+    : 5000;
+}
+
 async function handleSubtitlesRequest({
   type,
   id,
@@ -3930,7 +3937,8 @@ async function handleSubtitlesRequest({
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
   const videoFilename = String(parsedExtra.filename || '');
   const videoHash = String(parsedExtra.videoHash || '');
-  const videoSize = Number(parsedExtra.videoSize || 0) || 0;
+  const rawVideoSize = Number(parsedExtra.videoSize);
+  const videoSize = Number.isFinite(rawVideoSize) && rawVideoSize > 0 ? rawVideoSize : 0;
   const ctx = {
     releaseTokens: tokenizeFilename(videoFilename),
     videoCut: detectReleaseCut(videoFilename),
@@ -3953,7 +3961,7 @@ async function handleSubtitlesRequest({
     }
   }
 
-  const timeoutBudget = Math.max(4500, Math.min(Number(httpTimeoutMs) || 5000, 6000));
+  const timeoutBudget = resolveSubtitleTimeoutBudget(httpTimeoutMs);
   const encodedType = encodeURIComponent(type);
   const encodedId = encodeURIComponent(cleanId);
   const cleanExtraSegment = typeof extra === 'string' ? extra.replace(/^\/+|\/+$/g, '') : '';
@@ -4115,7 +4123,7 @@ async function handleSubtitlesRequest({
   };
 }
 
-  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest };
+  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest, resolveSubtitleTimeoutBudget };
 })();
 
 export {
@@ -4123,6 +4131,7 @@ export {
   handleStreamRequest,
   handleSubtitlesRequest,
   handleTranslatedSubtitleRequest,
+  resolveSubtitleTimeoutBudget,
   handleCatalogRequest,
   handleMetaRequest,
   buildManifest,
