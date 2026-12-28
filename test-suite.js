@@ -41,6 +41,8 @@ await test('buildManifest produces valid default Stremio v3 manifest', () => {
   const check = validateManifest(manifest);
   assert.equal(check.valid, true, check.errors.join(', '));
   assert.equal(manifest.id, 'community.bestplay.universal.el');
+  assert.match(manifest.name, /^PlayFusion Universal/);
+  assert.equal(manifest.logo, 'https://bestplay.example.com/logo.jpg');
   assert.ok(manifest.catalogs.length >= 20, 'Expected at least 20 catalogs');
   assert.ok(manifest.resources.includes('catalog'));
   assert.ok(manifest.resources.includes('meta'));
@@ -58,6 +60,8 @@ await test('buildManifest supports Kids profile with restricted catalogs', () =>
   const check = validateManifest(manifest);
   assert.equal(check.valid, true, check.errors.join(', '));
   assert.equal(manifest.id, 'community.bestplay.kids.kids1.el');
+  assert.match(manifest.name, /^PlayFusion Kids/);
+  assert.equal(manifest.logo, 'https://bestplay.example.com/logo.jpg');
   assert.deepEqual(
     manifest.catalogs.map((c) => c.id),
     ['bestplay_kids_movies', 'bestplay_kids_series'],
@@ -104,6 +108,43 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     assert.equal(manifestRes.status, 200);
     const manifest = await manifestRes.json();
     assert.equal(validateManifest(manifest).valid, true);
+    assert.match(manifest.name, /^PlayFusion Universal/);
+    assert.equal(manifest.logo, `${baseUrl}/logo.jpg`);
+
+    // /logo.jpg
+    const logoRes = await fetch(`${baseUrl}/logo.jpg`);
+    assert.equal(logoRes.status, 200);
+    assert.match(logoRes.headers.get('content-type') || '', /^image\/jpeg/i);
+    const logoBuf = await logoRes.arrayBuffer();
+    assert.ok(logoBuf.byteLength > 1000, 'Expected non-empty JPEG logo');
+
+    // /catalog (curated instant row)
+    const catalogRes = await fetch(`${baseUrl}/catalog/movie/bestplay_euro_movies.json`);
+    assert.equal(catalogRes.status, 200);
+    const catalog = await catalogRes.json();
+    assert.ok(Array.isArray(catalog.metas) && catalog.metas.length > 0, 'Expected curated catalog metas');
+
+    // /meta (invalid IMDb ID safe fallback)
+    const metaRes = await fetch(`${baseUrl}/meta/movie/invalid-id.json`);
+    assert.equal(metaRes.status, 200);
+    const meta = await metaRes.json();
+    assert.equal(meta.meta, null);
+
+    // /subtitles (invalid type -> 400; non-IMDb ID -> safe empty fallback)
+    const badSubRes = await fetch(`${baseUrl}/subtitles/invalidtype/tt1234567.json`);
+    assert.equal(badSubRes.status, 400);
+    const fallbackSubRes = await fetch(`${baseUrl}/subtitles/movie/nonimdb123.json`);
+    assert.equal(fallbackSubRes.status, 200);
+    const fallbackSub = await fallbackSubRes.json();
+    assert.deepEqual(fallbackSub.subtitles, []);
+
+    // /bestplay-config_Version10.html (PlayFusion branding + avatar icon)
+    const cfgPageRes = await fetch(`${baseUrl}/bestplay-config_Version10.html`);
+    assert.equal(cfgPageRes.status, 200);
+    const cfgHtml = await cfgPageRes.text();
+    assert.match(cfgHtml, /PlayFusion Supporter Hub/);
+    assert.match(cfgHtml, /href="\/logo\.jpg"/);
+    assert.match(cfgHtml, /src="\/logo\.jpg"/);
 
     // /api/addon-health
     const addonHealthRes = await fetch(`${baseUrl}/api/addon-health`);
