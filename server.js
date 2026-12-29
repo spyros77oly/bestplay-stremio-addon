@@ -3,7 +3,7 @@ import http from 'http';
 import https from 'https';
 import fs from 'fs';
 import path from 'path';
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import {
@@ -27,7 +27,28 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const publicDir = path.resolve(__dirname, 'public');
 
-const ADDON_VERSION = '12.5.0';
+const ADDON_VERSION = '12.6.0';
+
+let cachedLocalGitCommit = null;
+function resolveGitCommit() {
+  const renderSha = String(process.env.RENDER_GIT_COMMIT || '').trim();
+  if (/^[0-9a-f]{7,40}$/i.test(renderSha)) {
+    return renderSha.slice(0, 7).toLowerCase();
+  }
+  if (cachedLocalGitCommit !== null) return cachedLocalGitCommit;
+  try {
+    const sha = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
+      cwd: __dirname,
+      timeout: 1500,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    cachedLocalGitCommit = /^[0-9a-f]{7,40}$/i.test(sha) ? sha.slice(0, 7).toLowerCase() : 'unknown';
+  } catch {
+    cachedLocalGitCommit = 'unknown';
+  }
+  return cachedLocalGitCommit;
+}
 
 const EMBEDDED_ASSETS = {
   'logo-256.svg': {
@@ -296,7 +317,7 @@ function getCacheControlHeader(resource) {
 
 const execFileAsync = promisify(execFile);
 
-function requestTextNative(url, { signal, headers = {}, redirectsLeft = 3 }) {
+function requestTextNative(url, { signal, headers = {}, redirectsLeft = 3, onStatus = null }) {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const transport = parsed.protocol === 'https:' ? https : http;
@@ -322,10 +343,12 @@ function requestTextNative(url, { signal, headers = {}, redirectsLeft = 3 }) {
             signal,
             headers,
             redirectsLeft: redirectsLeft - 1,
+            onStatus,
           }).then(resolve, reject);
           return;
         }
 
+        if (typeof onStatus === 'function') onStatus(status);
         if (status < 200 || status >= 300) {
           res.resume();
           resolve(null);
@@ -349,14 +372,16 @@ function requestTextNative(url, { signal, headers = {}, redirectsLeft = 3 }) {
  */
 async function fetchJsonWithTimeout(
   url,
-  { timeoutMs = 4500, headers = {}, simulateTimeout = false } = {}
+  { timeoutMs = 4500, headers = {}, simulateTimeout = false, diag = null } = {}
 ) {
+  const startMs = Date.now();
   const effectiveTimeout = Math.max(100, Math.min(Number(timeoutMs) || 4500, 6000));
   const controller = new AbortController();
   const abortTimer = setTimeout(
     () => controller.abort(),
     simulateTimeout ? Math.min(effectiveTimeout, 120) : effectiveTimeout
   );
+  let httpStatus = 0;
 
   try {
     if (simulateTimeout) {
@@ -370,17 +395,36 @@ async function fetchJsonWithTimeout(
       return null;
     }
 
+    const timeoutSentinel = Symbol('timeout');
     const raw = await Promise.race([
       requestTextNative(url, {
         signal: controller.signal,
         headers,
+        onStatus: (status) => { httpStatus = status; },
       }),
-      new Promise((resolve) => setTimeout(() => resolve(null), effectiveTimeout + 150)),
+      new Promise((resolve) => setTimeout(() => resolve(timeoutSentinel), effectiveTimeout + 150)),
     ]);
-    if (!raw) return null;
+    if (raw === timeoutSentinel) {
+      if (diag) diag.errorType = 'timeout';
+      return null;
+    }
+    if (!raw) {
+      if (diag) {
+        diag.errorType =
+          httpStatus === 429
+            ? 'http_429'
+            : httpStatus >= 500
+              ? 'http_5xx'
+              : httpStatus >= 400
+                ? `http_${httpStatus}`
+                : 'empty_response';
+      }
+      return null;
+    }
     try {
       return JSON.parse(raw);
     } catch {
+      if (diag) diag.errorType = 'invalid_json';
       return null;
     }
   } catch (err) {
@@ -403,12 +447,22 @@ async function fetchJsonWithTimeout(
         );
         return stdout ? JSON.parse(stdout) : null;
       } catch {
+        if (diag) diag.errorType = 'tls_error';
         return null;
       }
+    }
+    if (diag) {
+      diag.errorType =
+        err?.name === 'AbortError' || isSimulated
+          ? 'timeout'
+          : err?.code
+            ? `network_${String(err.code).toLowerCase()}`
+            : 'network_error';
     }
     return null;
   } finally {
     clearTimeout(abortTimer);
+    if (diag) diag.latencyMs = Date.now() - startMs;
   }
 }
 
@@ -3341,14 +3395,20 @@ async function handleStreamRequest({
   cacheTtlMs = 300_000,
   httpTimeoutMs = 5000,
   simulateTimeout = false,
+  diagnosticMode = false,
+  fetchJsonFn = null,
+  verifyCandidateFn = null,
 }) {
   let cleanId = String(id || '').trim();
+  const runFetchJson = typeof fetchJsonFn === 'function' ? fetchJsonFn : fetchJsonWithTimeout;
+  const runVerifyCandidate = typeof verifyCandidateFn === 'function' ? verifyCandidateFn : verifySingleCandidate;
 
   if (!VALID_TYPES.has(type) || !IMDB_ID_RE.test(cleanId)) {
     return {
       payload: { streams: [] },
-      stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0 },
+      stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0, rejectedReasons: {} },
       selectedMeta: [],
+      scrapers: [],
       cacheHit: false,
       cacheControl: getCacheControlHeader('stream'),
     };
@@ -3365,21 +3425,30 @@ async function handleStreamRequest({
   if (!hasDebrid) {
     return {
       payload: { streams: [] },
-      stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0, blockedReason: 'debrid_required_fail_closed' },
+      stats: {
+        totalRaw: 0,
+        totalRejected: 0,
+        totalAccepted: 0,
+        totalSafePool: 0,
+        blockedReason: 'debrid_required_fail_closed',
+        rejectedReasons: { debrid_required_fail_closed: 1 },
+      },
       selectedMeta: [],
+      scrapers: [],
       cacheHit: false,
       cacheControl: 'no-store',
     };
   }
 
   const cacheKey = buildStreamCacheKey({ envConfig, parsedConfig, type, cleanId });
-  if (!simulateTimeout && cache) {
+  if (!simulateTimeout && !diagnosticMode && cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
       return {
         payload: cached.payload,
         stats: cached.stats,
         selectedMeta: cached.selectedMeta,
+        scrapers: cached.scrapers || [],
         cacheHit: true,
         cacheControl: getCacheControlHeader('stream'),
       };
@@ -3419,7 +3488,7 @@ async function handleStreamRequest({
   const metaInfoPromise =
     !imdbRoot || cachedMetaInfo !== undefined || simulateTimeout
       ? Promise.resolve(cachedMetaInfo || { country: '', genres: [], year: 0, title: '' })
-      : fetchJsonWithTimeout(`https://v3-cinemeta.strem.io/meta/${encodedType}/${encodeURIComponent(imdbRoot)}.json`, {
+      : runFetchJson(`https://v3-cinemeta.strem.io/meta/${encodedType}/${encodeURIComponent(imdbRoot)}.json`, {
           timeoutMs: 2000,
         })
           .then((d) => {
@@ -3430,7 +3499,7 @@ async function handleStreamRequest({
               year: yearMatch ? Number.parseInt(yearMatch[1], 10) : 0,
               title: String(d?.meta?.name || ''),
             };
-            if (cache) cache.set(metaInfoCacheKey, info, 24 * 60 * 60 * 1000);
+            if (cache && !diagnosticMode) cache.set(metaInfoCacheKey, info, 24 * 60 * 60 * 1000);
             return info;
           })
           .catch(() => ({ country: '', genres: [], year: 0, title: '' }));
@@ -3448,50 +3517,83 @@ async function handleStreamRequest({
           })
         : Promise.resolve(null);
 
+  const fetchScraper = async (name, url, opts = {}) => {
+    const diag = { latencyMs: 0, errorType: null };
+    const t0 = Date.now();
+    let data = null;
+    let errorType = null;
+    try {
+      data = await runFetchJson(url, { ...opts, diag });
+    } catch (err) {
+      errorType = err?.name === 'AbortError' ? 'timeout' : 'network_error';
+    }
+    const latencyMs = diag.latencyMs || (Date.now() - t0);
+    if (!errorType && diag.errorType) errorType = diag.errorType;
+    const streamsArr = Array.isArray(data?.streams) ? data.streams : null;
+    const ok = Boolean(data && typeof data === 'object' && streamsArr !== null && !errorType);
+    if (!ok && !errorType) errorType = data ? 'invalid_payload' : 'empty_response';
+    return {
+      provider: name,
+      data,
+      telemetry: {
+        name,
+        ok,
+        count: streamsArr ? streamsArr.length : 0,
+        latencyMs,
+        errorType: ok ? null : errorType,
+      },
+    };
+  };
+
   const upstreamRequests = [
-    fetchJsonWithTimeout(buildTorrentioUrl(queryType, cleanId, parsedConfig, hasDebrid), {
-      timeoutMs: timeoutBudget,
-      simulateTimeout,
-    }).then((d) => ({
-      provider: hasDebrid ? 'Torrentio RD+' : 'Torrentio',
-      data: d,
-    })),
+    fetchScraper(
+      hasDebrid ? 'Torrentio RD+' : 'Torrentio',
+      buildTorrentioUrl(queryType, cleanId, parsedConfig, hasDebrid),
+      { timeoutMs: timeoutBudget, simulateTimeout }
+    ),
   ];
 
   if (hasDebrid) {
     const cometCfg = buildCometConfigBase64(parsedConfig);
     upstreamRequests.push(
-      fetchJsonWithTimeout(
+      fetchScraper(
+        'Comet ElfHosted RD+',
         `https://comet.elfhosted.com/${cometCfg}/stream/${encodedType}/${encodedId}.json`,
         { timeoutMs: timeoutBudget, simulateTimeout }
-      ).then((d) => ({ provider: 'Comet ElfHosted RD+', data: d })),
-      fetchJsonWithTimeout(
+      ),
+      fetchScraper(
+        'Comet Midnight RD+',
         `https://cometfortheweebs.midnightignite.me/${cometCfg}/stream/${encodedType}/${encodedId}.json`,
         { timeoutMs: timeoutBudget, simulateTimeout }
-      ).then((d) => ({ provider: 'Comet Midnight RD+', data: d })),
-      fetchJsonWithTimeout(buildStremThruTorzUrl(queryType, cleanId, parsedConfig, false), {
-        timeoutMs: Math.min(Math.max(timeoutBudget, 4200), 4500),
-        simulateTimeout,
-      }).then((d) => ({ provider: 'StremThru Torz RD+', data: d }))
+      ),
+      fetchScraper(
+        'StremThru Torz RD+',
+        buildStremThruTorzUrl(queryType, cleanId, parsedConfig, false),
+        { timeoutMs: Math.min(Math.max(timeoutBudget, 4200), 4500), simulateTimeout }
+      )
     );
     if (!isKitsuId) {
       upstreamRequests.push(
-        fetchJsonWithTimeout(buildMeteorUrl(queryType, cleanId, parsedConfig), {
-          timeoutMs: timeoutBudget,
-          simulateTimeout,
-        }).then((d) => ({ provider: 'Meteor RD+', data: d })),
-        fetchJsonWithTimeout(buildSootioUrl(queryType, cleanId, parsedConfig), {
-          timeoutMs: Math.min(timeoutBudget, 3500),
-          simulateTimeout,
-        }).then((d) => ({ provider: 'Sootio RD+', data: d })),
-        fetchJsonWithTimeout(buildTorrentsDbUrl(queryType, cleanId, parsedConfig), {
-          timeoutMs: Math.min(timeoutBudget, 3500),
-          simulateTimeout,
-        }).then((d) => ({ provider: 'TorrentsDB RD+', data: d })),
-        fetchJsonWithTimeout(buildPeerflixUrl(queryType, cleanId, parsedConfig), {
-          timeoutMs: Math.min(timeoutBudget, 3500),
-          simulateTimeout,
-        }).then((d) => ({ provider: 'Peerflix RD+', data: d }))
+        fetchScraper(
+          'Meteor RD+',
+          buildMeteorUrl(queryType, cleanId, parsedConfig),
+          { timeoutMs: timeoutBudget, simulateTimeout }
+        ),
+        fetchScraper(
+          'Sootio RD+',
+          buildSootioUrl(queryType, cleanId, parsedConfig),
+          { timeoutMs: Math.min(timeoutBudget, 3500), simulateTimeout }
+        ),
+        fetchScraper(
+          'TorrentsDB RD+',
+          buildTorrentsDbUrl(queryType, cleanId, parsedConfig),
+          { timeoutMs: Math.min(timeoutBudget, 3500), simulateTimeout }
+        ),
+        fetchScraper(
+          'Peerflix RD+',
+          buildPeerflixUrl(queryType, cleanId, parsedConfig),
+          { timeoutMs: Math.min(timeoutBudget, 3500), simulateTimeout }
+        )
       );
     }
   }
@@ -3501,14 +3603,23 @@ async function handleStreamRequest({
     metaInfoPromise,
     tmdbMetaPromise,
   ]);
+  const scraperTelemetry = responses.map((r) => r.telemetry);
   if (parsedConfig.kidsOnly) {
     const blockedKidsGenres = new Set(['horror', 'thriller', 'crime', 'adult', 'erotic', 'war']);
     const hasBlockedGenre = (metaInfo?.genres || []).some((g) => blockedKidsGenres.has(g));
     if (hasBlockedGenre) {
       return {
         payload: { streams: [] },
-        stats: { totalRaw: 0, totalRejected: 0, totalAccepted: 0, totalSafePool: 0, blockedReason: 'kids_safe_blocked' },
+        stats: {
+          totalRaw: 0,
+          totalRejected: 0,
+          totalAccepted: 0,
+          totalSafePool: 0,
+          blockedReason: 'kids_safe_blocked',
+          rejectedReasons: { kids_safe_blocked: 1 },
+        },
         selectedMeta: [],
+        scrapers: scraperTelemetry,
         cacheHit: false,
         cacheControl: getCacheControlHeader('stream'),
       };
@@ -3625,14 +3736,18 @@ async function handleStreamRequest({
     const rescueTimeout = 2800;
     const cometAllCfg = buildCometConfigBase64(parsedConfig, false);
     const rescueResponses = await Promise.all([
-      fetchJsonWithTimeout(buildTorrentioUrl(queryType, cleanId, parsedConfig, true, true), {
-        timeoutMs: rescueTimeout,
-      }).then((d) => ({ provider: 'Torrentio RD', data: d })),
-      fetchJsonWithTimeout(
+      fetchScraper(
+        'Torrentio RD',
+        buildTorrentioUrl(queryType, cleanId, parsedConfig, true, true),
+        { timeoutMs: rescueTimeout }
+      ),
+      fetchScraper(
+        'Comet RD',
         `https://comet.elfhosted.com/${cometAllCfg}/stream/${encodedType}/${encodedId}.json`,
         { timeoutMs: rescueTimeout }
-      ).then((d) => ({ provider: 'Comet RD', data: d })),
+      ),
     ]);
+    scraperTelemetry.push(...rescueResponses.map((r) => r.telemetry));
 
     const rescueRawStreams = [];
     for (const resp of rescueResponses) {
@@ -3686,6 +3801,7 @@ async function handleStreamRequest({
   let finalStreams = filtered.streams.slice(0, desiredCount);
   let finalMeta = filtered.selectedMeta.slice(0, desiredCount);
   let rejectedUnverifiedDebrid = 0;
+  const verifyRejectReasons = {};
 
   if (hasDebrid && !simulateTimeout && filtered.streams.length > 0) {
     const isCloudRender = Boolean(process.env.RENDER);
@@ -3697,7 +3813,7 @@ async function handleStreamRequest({
     const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, 6));
     const results = await Promise.all(
       batch.map((cand, idx) =>
-        verifySingleCandidate(cand, filtered.selectedMeta[idx] || {}, {
+        runVerifyCandidate(cand, filtered.selectedMeta[idx] || {}, {
           targetEpisode,
           isCloudRender,
           isDeepRescue,
@@ -3712,6 +3828,8 @@ async function handleStreamRequest({
         verifiedMeta.push(res.meta);
       } else {
         rejectedUnverifiedDebrid += 1;
+        const reasonKey = res?.rejectReason ? String(res.rejectReason) : 'unverified_debrid';
+        verifyRejectReasons[reasonKey] = (verifyRejectReasons[reasonKey] || 0) + 1;
         if (res && res.hardDead) hardRejectedCount += 1;
       }
     }
@@ -3721,10 +3839,10 @@ async function handleStreamRequest({
     finalMeta = verifiedMeta.slice(0, finalStreams.length);
   }
 
-  // Universal Real-Debrid Cloud Auto-Cache Fallback:
+  // Universal Real-Debrid Cloud Auto-Cache Fallback (disabled in read-only diagnosticMode):
   // If 0 verified direct [RD+] streams exist, resolve or auto-cache the #1 strict native-audio candidate!
   let cloudStatusAction = '';
-  if (hasDebrid && !simulateTimeout && finalStreams.length === 0 && parsedConfig.debridProvider === 'realdebrid') {
+  if (!diagnosticMode && hasDebrid && !simulateTimeout && finalStreams.length === 0 && parsedConfig.debridProvider === 'realdebrid') {
     const rawByUrl = new Map();
     for (const r of mergedRawStreams) {
       if (r && r.url) rawByUrl.set(String(r.url), r);
@@ -3781,8 +3899,14 @@ async function handleStreamRequest({
     }
   }
 
+  const mergedRejectedReasons = { ...(filtered.stats?.rejectedReasons || {}) };
+  for (const [reason, count] of Object.entries(verifyRejectReasons)) {
+    mergedRejectedReasons[reason] = (mergedRejectedReasons[reason] || 0) + count;
+  }
+
   const finalStats = {
     ...filtered.stats,
+    rejectedReasons: mergedRejectedReasons,
     totalRejected: filtered.stats.totalRejected + rejectedUnverifiedDebrid,
     totalAccepted: finalStreams.length,
     rejectedUnverifiedDebrid,
@@ -3790,10 +3914,10 @@ async function handleStreamRequest({
   };
 
   const payload = { streams: finalStreams };
-  if (!simulateTimeout && cache && finalStreams.length > 0) {
+  if (!simulateTimeout && !diagnosticMode && cache && finalStreams.length > 0) {
     cache.set(
       cacheKey,
-      { payload, stats: finalStats, selectedMeta: finalMeta },
+      { payload, stats: finalStats, selectedMeta: finalMeta, scrapers: scraperTelemetry },
       cacheTtlMs
     );
   }
@@ -3802,6 +3926,7 @@ async function handleStreamRequest({
     payload,
     stats: finalStats,
     selectedMeta: finalMeta,
+    scrapers: scraperTelemetry,
     cacheHit: false,
     cacheControl: getCacheControlHeader('stream'),
   };
@@ -4999,6 +5124,92 @@ function redactTokenInLog(rawUrl, envConfig = {}) {
   return s;
 }
 
+function sanitizeDebugText(value, secrets = []) {
+  let s = String(value || '');
+  if (!s) return '';
+  for (const sec of secrets) {
+    const clean = String(sec || '').trim();
+    if (clean.length >= 4 && s.includes(clean)) {
+      s = s.split(clean).join('[redacted]');
+    }
+  }
+  s = s.replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted-url]');
+  s = s.replace(/\b(?:access[_-]?token|api[_-]?key|debrid[_-]?key|cookie|info[_-]?hash)\s*[:=]\s*[^\s;,&"']+/gi, '[redacted-param]');
+  s = s.replace(/\b(token|apiKey|apikey|infoHash|cookie)\b/gi, '[redacted-field]');
+  s = s.replace(/\b[a-f0-9]{32,40}\b/gi, '[redacted-hash]');
+  return s.trim();
+}
+
+function buildDebugStreamsPayload({ type, id, envConfig, configStr = '', result }) {
+  const parsedCfg = parseAddonConfigSegment(configStr, envConfig);
+  const secrets = [
+    envConfig.accessToken,
+    process.env.ACCESS_TOKEN,
+    envConfig.debridApiKey,
+    process.env.REAL_DEBRID_API_KEY,
+    process.env.DEBRID_API_KEY,
+    envConfig.tmdbApiKey,
+    process.env.TMDB_API_KEY,
+    parsedCfg.apiKey,
+  ];
+  const cleanText = (v) => sanitizeDebugText(v, secrets);
+
+  const scrapers = Array.isArray(result?.scrapers)
+    ? result.scrapers.map((s) => ({
+        name: cleanText(s?.name || ''),
+        ok: Boolean(s?.ok),
+        count: Number.isFinite(Number(s?.count)) ? Number(s.count) : 0,
+        latencyMs: Number.isFinite(Number(s?.latencyMs)) ? Number(s.latencyMs) : 0,
+        errorType: s?.errorType ? cleanText(s.errorType) : null,
+      }))
+    : [];
+
+  const rejections = {};
+  const rawRejections = result?.stats?.rejectedReasons;
+  if (rawRejections && typeof rawRejections === 'object') {
+    for (const [key, count] of Object.entries(rawRejections)) {
+      const safeKey = cleanText(key) || 'rejected';
+      rejections[safeKey] = (rejections[safeKey] || 0) + (Number(count) || 0);
+    }
+  }
+
+  const streams = Array.isArray(result?.payload?.streams) ? result.payload.streams : [];
+  const metas = Array.isArray(result?.selectedMeta) ? result.selectedMeta : [];
+  const top = streams.map((st, idx) => {
+    const meta = metas[idx] || {};
+    const rawLabel = String(st?.name || '').split('\n')[0] || '';
+    const rawFile = meta.displayFile || st?.behaviorHints?.filename || '';
+    const rawBinge = st?.behaviorHints?.bingeGroup || '';
+    return {
+      rank: idx + 1,
+      label: cleanText(rawLabel),
+      filename: cleanText(rawFile),
+      resolution: meta.resolution ? cleanText(meta.resolution) : null,
+      hdr: meta.hdr ? cleanText(meta.hdr) : null,
+      codec: meta.videoCodec ? cleanText(meta.videoCodec) : null,
+      audio: meta.audioCodec ? cleanText(meta.audioCodec) : null,
+      sizeGb: typeof meta.sizeGb === 'number' && Number.isFinite(meta.sizeGb) ? meta.sizeGb : null,
+      mbps: typeof meta.estimatedMbps === 'number' && Number.isFinite(meta.estimatedMbps) ? meta.estimatedMbps : null,
+      isEonSafe: Boolean(meta.isEonSafe),
+      bingeGroup: rawBinge ? cleanText(rawBinge) : null,
+      cdnOpaquePath: Boolean(meta.cdnOpaquePath),
+    };
+  });
+
+  return {
+    ok: !result?.stats?.blockedReason,
+    type,
+    id,
+    version: ADDON_VERSION,
+    gitCommit: resolveGitCommit(),
+    playbackProfile: envConfig.playbackProfile,
+    maxStreamSizeGb: envConfig.maxStreamSizeGb,
+    scrapers,
+    rejections,
+    top,
+  };
+}
+
 function sendJson(res, statusCode, payload, { cacheControl = '', cacheStatus = '' } = {}) {
   const body = JSON.stringify(payload);
   res.statusCode = statusCode;
@@ -5042,7 +5253,7 @@ function checkRateLimit(req) {
   return bucket.count <= RATE_LIMIT_MAX_REQ;
 }
 
-function createRequestHandler({ listenPort, envConfig, cache }) {
+function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = null }) {
   const cacheTtlMs = envConfig.cacheTtlSeconds * 1000;
   return async (req, res) => {
     const startTime = Date.now();
@@ -5068,7 +5279,9 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           {
             ok: true,
             status: 'healthy',
+            addonName: 'Plytherin',
             version: ADDON_VERSION,
+            gitCommit: resolveGitCommit(),
             playbackProfile: envConfig.playbackProfile,
             maxStreamSizeGb: envConfig.maxStreamSizeGb,
           },
@@ -5249,6 +5462,58 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
+      const debugStreamsMatch = pathname.match(/^(?:\/([^/]+))?\/debug\/streams\/([^/]+)\/([^/]+?)\.json$/);
+      if (debugStreamsMatch || /(?:^|\/)debug\/streams(?:\/|$)/.test(pathname)) {
+        if (!accessToken) {
+          sendJson(res, 403, { error: 'Private addon — access denied' }, { cacheControl: 'no-store' });
+          return;
+        }
+        if (!debugStreamsMatch) {
+          sendJson(res, 400, { error: 'Invalid debug streams path' }, { cacheControl: 'no-store' });
+          return;
+        }
+        const check = sanitizeStremioParams({
+          configStr: debugStreamsMatch[1] || '',
+          type: debugStreamsMatch[2] || '',
+          id: debugStreamsMatch[3] || '',
+        });
+        const isAllowedDebugType = check.ok && (check.type === 'movie' || check.type === 'series');
+        const isValidDebugId =
+          isAllowedDebugType &&
+          (check.type === 'movie'
+            ? /^(?:tt\d+|tmdb:\d+)$/i.test(check.id)
+            : /^(?:tt\d+(?::\d+:\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i.test(check.id));
+        if (!isValidDebugId) {
+          sendJson(
+            res,
+            400,
+            { error: check.ok ? 'Unsupported type or invalid resource identifier' : check.error },
+            { cacheControl: 'no-store' }
+          );
+          return;
+        }
+        const result = await handleStreamRequest({
+          type: check.type,
+          id: check.id,
+          configStr: check.configStr,
+          envConfig,
+          cache,
+          cacheTtlMs,
+          httpTimeoutMs: envConfig.httpTimeoutMs,
+          diagnosticMode: true,
+          ...(debugStreamDeps || {}),
+        });
+        const debugPayload = buildDebugStreamsPayload({
+          type: check.type,
+          id: check.id,
+          envConfig,
+          configStr: check.configStr,
+          result,
+        });
+        sendJson(res, 200, debugPayload, { cacheControl: 'no-store' });
+        return;
+      }
+
       const streamMatch = pathname.match(/^(?:\/([^/]+))?\/stream\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (streamMatch) {
         const check = sanitizeStremioParams({ configStr: streamMatch[1] || '', type: streamMatch[2] || '', id: streamMatch[3] || '', extra: streamMatch[4] || '' });
@@ -5376,9 +5641,9 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
   };
 }
 
-async function startAddonServer({ ports } = {}) {
+async function startAddonServer({ ports, envConfig: envOverrides = null, debugStreamDeps = null } = {}) {
   await loadEnv(__dirname);
-  const envConfig = getConfig();
+  const envConfig = envOverrides ? { ...getConfig(), ...envOverrides } : getConfig();
   const cache = new AddonCache({ maxEntries: 500, defaultTtlMs: envConfig.cacheTtlSeconds * 1000 });
   const targetPorts = Array.isArray(ports)
     ? ports.filter((p) => Number(p) > 0)
@@ -5387,7 +5652,7 @@ async function startAddonServer({ ports } = {}) {
   const bindHost = envConfig.host || process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
   const servers = [];
   for (const port of targetPorts) {
-    const server = http.createServer(createRequestHandler({ listenPort: port, envConfig, cache }));
+    const server = http.createServer(createRequestHandler({ listenPort: port, envConfig, cache, debugStreamDeps }));
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, bindHost, () => {

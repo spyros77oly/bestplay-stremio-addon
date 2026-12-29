@@ -73,7 +73,7 @@ await test('buildManifest produces valid default Stremio v3 manifest', () => {
   assert.equal(check.valid, true, check.errors.join(', '));
   assert.equal(manifest.id, 'community.bestplay.universal.el');
   assert.equal(manifest.name, 'Plytherin');
-  assert.equal(manifest.version, '12.5.0');
+  assert.equal(manifest.version, '12.6.0');
   assert.match(manifest.logo, /^https:\/\/bestplay\.example\.com\/(plytherin-logo\.(png|jpg|jpeg|webp|svg)|logo-256\.svg)$/);
   assert.match(manifest.background, /^https:\/\/bestplay\.example\.com\/(plytherin-background\.(png|jpg|jpeg|webp|svg)|background-1920\.svg)$/);
   assert.equal(manifest.logo.includes('/k/'), false);
@@ -1155,16 +1155,34 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     const baseUrl = `http://127.0.0.1:${addr.port}`;
 
     // /health
-    const healthRes = await fetch(`${baseUrl}/health`);
-    assert.equal(healthRes.status, 200);
-    const health = await healthRes.json();
-    assert.equal(health.ok, true);
-    assert.equal(health.version, '12.5.0');
-    assert.ok(health.playbackProfile === 'tv_safe' || health.playbackProfile === 'cinema_full');
-    assert.ok(typeof health.maxStreamSizeGb === 'number' && health.maxStreamSizeGb > 0);
-    assert.equal('debridApiKey' in health, false);
-    assert.equal('accessToken' in health, false);
-    assert.equal('tmdbApiKey' in health, false);
+    const prevRenderCommit = process.env.RENDER_GIT_COMMIT;
+    try {
+      delete process.env.RENDER_GIT_COMMIT;
+      const healthRes = await fetch(`${baseUrl}/health`);
+      assert.equal(healthRes.status, 200);
+      assert.equal(healthRes.headers.get('cache-control'), 'no-store');
+      const health = await healthRes.json();
+      assert.equal(health.ok, true);
+      assert.equal(health.addonName, 'Plytherin');
+      assert.equal(health.version, '12.6.0');
+      assert.ok(
+        typeof health.gitCommit === 'string' &&
+          (/^[0-9a-f]{7}$/.test(health.gitCommit) || health.gitCommit === 'unknown'),
+        `Unexpected gitCommit: ${health.gitCommit}`,
+      );
+      assert.ok(health.playbackProfile === 'tv_safe' || health.playbackProfile === 'cinema_full');
+      assert.ok(typeof health.maxStreamSizeGb === 'number' && health.maxStreamSizeGb > 0);
+      assert.equal('debridApiKey' in health, false);
+      assert.equal('accessToken' in health, false);
+      assert.equal('tmdbApiKey' in health, false);
+
+      process.env.RENDER_GIT_COMMIT = '  ABCDEF1234567890abcdef  ';
+      const renderHealth = await (await fetch(`${baseUrl}/health`)).json();
+      assert.equal(renderHealth.gitCommit, 'abcdef1');
+    } finally {
+      if (prevRenderCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+      else process.env.RENDER_GIT_COMMIT = prevRenderCommit;
+    }
 
     // /manifest.json
     const manifestRes = await fetch(`${baseUrl}/manifest.json`);
@@ -1254,7 +1272,7 @@ await test('Public Plytherin logo/background bypass ACCESS_TOKEN without token l
     assert.equal(authManifestRes.status, 200);
     const authManifest = await authManifestRes.json();
     assert.equal(authManifest.name, 'Plytherin');
-    assert.equal(authManifest.version, '12.5.0');
+    assert.equal(authManifest.version, '12.6.0');
     assert.equal(authManifest.logo.includes(testToken), false);
     assert.equal(authManifest.background.includes(testToken), false);
 
@@ -1308,6 +1326,167 @@ await test('Public Plytherin logo/background bypass ACCESS_TOKEN without token l
     if (!pubExisted && fs.existsSync(pubDir) && fs.readdirSync(pubDir).length === 0) {
       fs.rmdirSync(pubDir);
     }
+    if (prevAccessToken === undefined) delete process.env.ACCESS_TOKEN;
+    else process.env.ACCESS_TOKEN = prevAccessToken;
+    await runtime.closeAll();
+  }
+});
+
+await test('/debug/streams is fail-closed (403 + no-store) without valid ACCESS_TOKEN', async () => {
+  const prevAccessToken = process.env.ACCESS_TOKEN;
+  delete process.env.ACCESS_TOKEN;
+
+  const portNoAuth = await getFreePort();
+  const runtimeNoAuth = await startAddonServer({ ports: [portNoAuth], envConfig: { accessToken: '' } });
+  try {
+    const baseNoAuth = `http://127.0.0.1:${runtimeNoAuth.servers[0].address().port}`;
+    for (const p of [
+      '/debug/streams/series/tt8962124:6:2.json',
+      '/k/anytoken/debug/streams/series/tt8962124:6:2.json',
+      '/anytoken/debug/streams/series/tt8962124:6:2.json',
+    ]) {
+      const res = await fetch(`${baseNoAuth}${p}`);
+      assert.equal(res.status, 403, `Expected 403 when ACCESS_TOKEN unconfigured for ${p}`);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+    }
+  } finally {
+    await runtimeNoAuth.closeAll();
+  }
+
+  const testToken = 'debug-secret-token-98765';
+  process.env.ACCESS_TOKEN = testToken;
+  const portAuth = await getFreePort();
+  const runtimeAuth = await startAddonServer({ ports: [portAuth] });
+  try {
+    const baseAuth = `http://127.0.0.1:${runtimeAuth.servers[0].address().port}`;
+    for (const p of [
+      '/debug/streams/series/tt8962124:6:2.json',
+      '/k/wrong-token/debug/streams/series/tt8962124:6:2.json',
+      '/wrong-token/debug/streams/series/tt8962124:6:2.json',
+    ]) {
+      const res = await fetch(`${baseAuth}${p}`);
+      assert.equal(res.status, 403, `Expected 403 for invalid/missing token at ${p}`);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+    }
+  } finally {
+    if (prevAccessToken === undefined) delete process.env.ACCESS_TOKEN;
+    else process.env.ACCESS_TOKEN = prevAccessToken;
+    await runtimeAuth.closeAll();
+  }
+});
+
+await test('/debug/streams/series/tt8962124:6:2.json validates params and returns redacted diagnostics with no secrets/URLs', async () => {
+  const prevAccessToken = process.env.ACCESS_TOKEN;
+  const mockToken = 'mock-access-tok-554433';
+  const mockRdKey = 'MOCK_RD_KEY_AABBCCDD1122';
+  const mockInfoHash = '0123456789abcdef0123456789abcdef01234567';
+  process.env.ACCESS_TOKEN = mockToken;
+
+  const mockFetchJson = async (url, { diag } = {}) => {
+    if (url.includes('v3-cinemeta.strem.io')) {
+      return { meta: { name: 'Emily in Paris', country: 'USA', genres: ['Comedy', 'Drama'], year: '2020' } };
+    }
+    if (url.includes('torrentio.strem.fun')) {
+      return {
+        streams: [
+          {
+            name: 'Torrentio\n[RD+] 4K',
+            title: `Emily.in.Paris.S06E02.2160p.NF.WEB-DL.DDP5.1.Atmos.H265.mkv\n👤 90 💾 4.8 GB ⚙️ Torrentio`,
+            url: `https://torrentio.strem.fun/resolve/realdebrid/${mockRdKey}/${mockInfoHash}/0`,
+            behaviorHints: {
+              filename: `Emily.in.Paris.S06E02.2160p.NF.WEB-DL.DDP5.1.Atmos.H265.mkv`,
+            },
+          },
+          {
+            name: 'Torrentio\n[RD+] 1080p',
+            title: `Emily.in.Paris.S06E01.1080p.WEB-DL.DDP5.1.H264.mkv\n👤 40 💾 2.1 GB ⚙️ Torrentio`,
+            url: `https://torrentio.strem.fun/resolve/realdebrid/${mockRdKey}/${mockInfoHash}/1`,
+            behaviorHints: {
+              filename: `Emily.in.Paris.S06E01.1080p.WEB-DL.DDP5.1.H264.mkv`,
+            },
+          },
+        ],
+      };
+    }
+    if (url.includes('comet.elfhosted.com')) {
+      if (diag) diag.errorType = 'http_429';
+      return null;
+    }
+    return { streams: [] };
+  };
+
+  const mockVerifyCandidate = async (candidate, meta) => ({
+    stream: {
+      ...candidate,
+      url: 'https://fra1.download.real-debrid.com/d/MOCKID/Emily.in.Paris.S06E02.2160p.mkv',
+    },
+    meta: {
+      ...meta,
+      cdnOpaquePath: false,
+    },
+  });
+
+  const port = await getFreePort();
+  const runtime = await startAddonServer({
+    ports: [port],
+    envConfig: { accessToken: mockToken, debridApiKey: mockRdKey, tmdbApiKey: '' },
+    debugStreamDeps: { fetchJsonFn: mockFetchJson, verifyCandidateFn: mockVerifyCandidate },
+  });
+
+  try {
+    const baseUrl = `http://127.0.0.1:${runtime.servers[0].address().port}`;
+
+    // Invalid type & invalid ID -> 400 + no-store
+    const badTypeRes = await fetch(`${baseUrl}/k/${mockToken}/debug/streams/anime/tt8962124.json`);
+    assert.equal(badTypeRes.status, 400);
+    assert.equal(badTypeRes.headers.get('cache-control'), 'no-store');
+
+    const badIdRes = await fetch(`${baseUrl}/k/${mockToken}/debug/streams/series/invalid-id.json`);
+    assert.equal(badIdRes.status, 400);
+    assert.equal(badIdRes.headers.get('cache-control'), 'no-store');
+
+    // Valid debug request -> 200 + no-store + redacted structure
+    const res = await fetch(`${baseUrl}/k/${mockToken}/debug/streams/series/tt8962124:6:2.json?apiKey=leakTest`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+
+    const bodyText = await res.text();
+    assert.equal(bodyText.includes('https://'), false, 'Response must not contain https:// URLs');
+    assert.equal(bodyText.includes('http://'), false, 'Response must not contain http:// URLs');
+    assert.equal(bodyText.includes('token'), false, 'Response must not contain token');
+    assert.equal(bodyText.includes('apiKey'), false, 'Response must not contain apiKey');
+    assert.equal(bodyText.includes(mockToken), false, 'Response must not leak mock ACCESS_TOKEN');
+    assert.equal(bodyText.includes(mockRdKey), false, 'Response must not leak mock Debrid key');
+    assert.equal(bodyText.includes(mockInfoHash), false, 'Response must not leak infoHash');
+
+    const data = JSON.parse(bodyText);
+    assert.equal(data.ok, true);
+    assert.equal(data.type, 'series');
+    assert.equal(data.id, 'tt8962124:6:2');
+    assert.equal(data.version, '12.6.0');
+    assert.ok(typeof data.gitCommit === 'string' && data.gitCommit.length > 0);
+    assert.ok(data.playbackProfile === 'tv_safe' || data.playbackProfile === 'cinema_full');
+    assert.ok(typeof data.maxStreamSizeGb === 'number' && data.maxStreamSizeGb > 0);
+
+    assert.ok(Array.isArray(data.scrapers) && data.scrapers.length >= 2);
+    const torrentioStat = data.scrapers.find((s) => s.name === 'Torrentio RD+');
+    assert.ok(torrentioStat && torrentioStat.ok === true && torrentioStat.count === 2);
+    const cometStat = data.scrapers.find((s) => s.name === 'Comet ElfHosted RD+');
+    assert.ok(cometStat && cometStat.ok === false && cometStat.errorType === 'http_429');
+
+    assert.equal(typeof data.rejections, 'object');
+    assert.equal(data.rejections.wrong_episode_mismatch, 1);
+
+    assert.ok(Array.isArray(data.top) && data.top.length >= 1);
+    const top1 = data.top[0];
+    assert.equal(top1.rank, 1);
+    assert.ok(typeof top1.label === 'string' && top1.label.length > 0);
+    assert.match(top1.filename, /S06E02/i);
+    assert.equal(top1.resolution, '4K');
+    assert.equal(typeof top1.isEonSafe, 'boolean');
+    assert.equal(typeof top1.cdnOpaquePath, 'boolean');
+    assert.ok('hdr' in top1 && 'codec' in top1 && 'audio' in top1 && 'sizeGb' in top1 && 'mbps' in top1 && 'bingeGroup' in top1);
+  } finally {
     if (prevAccessToken === undefined) delete process.env.ACCESS_TOKEN;
     else process.env.ACCESS_TOKEN = prevAccessToken;
     await runtime.closeAll();
