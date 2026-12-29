@@ -1379,7 +1379,17 @@ async function handleMetaRequest({
   return { handleMetaRequest };
 })();
 
-const { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, detectVideoCodec, filterAndRankStreams, handleStreamRequest } = (() => {
+const {
+  parseProfileSegment,
+  parseAddonConfigSegment,
+  extractSizeGb,
+  detectVideoCodec,
+  parseSeasonEpisode,
+  matchEpisodePattern,
+  pickVideoFileIds,
+  filterAndRankStreams,
+  handleStreamRequest,
+} = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series', 'anime']);
 const IMDB_ID_RE = /^(?:tt\d+(?::\d+:\d+)?|kitsu:\d+(?::\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i;
@@ -1996,16 +2006,37 @@ function parseSeasonEpisode(id) {
 
 function matchEpisodePattern(text, se) {
   if (!se) return { exact: false, wrongEpisode: false };
-  const s = se.season;
-  const e = se.episode;
+  const s = Number(se.season);
+  const e = Number(se.episode);
+  const normText = normalizeInternationalText(text);
+
+  // 1) Multi-episode packs / ranges on the target season: S06E01E02, S06E01-E02, S06E01-02
+  const rangeRe = /(?<![a-z0-9])s(\d{1,2})[\s._-]*e(\d{1,3})(?:[\s._-]*e|-)(\d{1,3})(?![0-9])/gi;
+  let rm;
+  let sawAnyEpisodeToken = false;
+  while ((rm = rangeRe.exec(normText)) !== null) {
+    sawAnyEpisodeToken = true;
+    const foundS = Number.parseInt(rm[1], 10);
+    const eStart = Number.parseInt(rm[2], 10);
+    const eEnd = Number.parseInt(rm[3], 10);
+    const lo = Math.min(eStart, eEnd);
+    const hi = Math.max(eStart, eEnd);
+    if (foundS === s && e >= lo && e <= hi) {
+      return { exact: true, wrongEpisode: false };
+    }
+  }
+
+  // 2) Single-episode exact match: S06E02, S06.E02, 6x02, Season 6 Episode 2, bolum
   const s2 = String(s).padStart(2, '0');
   const e2 = String(e).padStart(2, '0');
-  const normText = normalizeInternationalText(text);
   const exactRe = new RegExp(
     `(?<![a-z0-9])(?:s0?${s}[\\s._-]*e0?${e}|${s}x0?${e}|s${s2}e${e2}|season[\\s._-]*${s}[\\s._-]*ep(?:isode)?[\\s._-]*${e}|0?${e}\\.?[\\s._-]*bolum|bolum[\\s._-]*0?${e})(?![0-9])`,
     'i'
   );
   if (exactRe.test(normText)) return { exact: true, wrongEpisode: false };
+
+  // 3) Any other SxxExx / SxEE / bolum explicitly marks a wrong episode
+  if (sawAnyEpisodeToken) return { exact: false, wrongEpisode: true };
   const otherEpRe = /(?<![a-z0-9])(?:s(\d{1,2})[\s._-]*e(\d{1,3})|(\d{1,2})x(\d{1,3}))(?![0-9])/i;
   const om = normText.match(otherEpRe);
   if (om) {
@@ -2221,10 +2252,31 @@ function filterAndRankStreams(
 
     const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
     const av1Penalty = videoCodec === 'AV1' ? -350 : 0;
-    const epMatch = matchEpisodePattern(inspectText, targetEpisode);
-    if (!allowRelaxedFallback && epMatch.wrongEpisode) {
-      recordReject('wrong_episode_mismatch');
-      continue;
+    let epMatch = { exact: false, wrongEpisode: false };
+    if (targetEpisode) {
+      // Strictly validate against the selected inner video filename first when available
+      const innerMatch = filename
+        ? matchEpisodePattern(filename, targetEpisode)
+        : matchEpisodePattern(displayFile, targetEpisode);
+      if (innerMatch.wrongEpisode) {
+        recordReject('wrong_episode_mismatch');
+        continue;
+      }
+      if (innerMatch.exact) {
+        epMatch = innerMatch;
+      } else {
+        const fullMatch = matchEpisodePattern(inspectText, targetEpisode);
+        if (fullMatch.wrongEpisode) {
+          recordReject('wrong_episode_mismatch');
+          continue;
+        }
+        // Fail-closed: reject bare season packs / ambiguous entries where target episode cannot be confirmed
+        if (!fullMatch.exact) {
+          recordReject('ambiguous_episode_unconfirmed');
+          continue;
+        }
+        epMatch = fullMatch;
+      }
     }
 
     const isPlatformWebDl = /(?<![a-z0-9])(dsnp|nf|nfrip|amzn|atvp|hmax|web-?dl|webmux|bluray|blu-ray)(?![a-z0-9])/i.test(inspectText);
@@ -2640,7 +2692,9 @@ function pickVideoFileIds(files, targetEpisode) {
       const m = matchEpisodePattern(String(f.path || ''), targetEpisode);
       return m.exact && !m.wrongEpisode;
     });
-    if (epMatched.length > 0) return epMatched.map((f) => f.id);
+    if (epMatched.length === 0) return [];
+    epMatched.sort((a, b) => Number(b.bytes || 0) - Number(a.bytes || 0));
+    return [epMatched[0].id];
   }
   validVideos.sort((a, b) => Number(b.bytes || 0) - Number(a.bytes || 0));
   return [validVideos[0].id];
@@ -3130,6 +3184,7 @@ async function handleStreamRequest({
       maxResults: poolLimit,
       maxRes: parsedConfig.maxRes,
       nativeLangs,
+      targetEpisode,
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
       allowRelaxedFallback: false,
@@ -3146,6 +3201,7 @@ async function handleStreamRequest({
       maxResults: poolLimit,
       maxRes: '4k',
       nativeLangs,
+      targetEpisode,
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
       allowRelaxedFallback: true,
@@ -3164,6 +3220,7 @@ async function handleStreamRequest({
       maxResults: poolLimit,
       maxRes: '4k',
       nativeLangs,
+      targetEpisode,
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
       allowRelaxedFallback: true,
@@ -3210,6 +3267,7 @@ async function handleStreamRequest({
         maxResults: poolLimit,
         maxRes: parsedConfig.maxRes,
         nativeLangs,
+        targetEpisode,
         allowHardcodedSubFallback: true,
         allowMultiAudioFallback: false,
         allowRelaxedFallback: false,
@@ -3224,6 +3282,7 @@ async function handleStreamRequest({
           maxResults: poolLimit,
           maxRes: '4k',
           nativeLangs,
+          targetEpisode,
           allowHardcodedSubFallback: true,
           allowMultiAudioFallback: true,
           allowRelaxedFallback: true,
@@ -3442,7 +3501,17 @@ async function handleStreamRequest({
   };
 }
 
-  return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, detectVideoCodec, filterAndRankStreams, handleStreamRequest };
+  return {
+    parseProfileSegment,
+    parseAddonConfigSegment,
+    extractSizeGb,
+    detectVideoCodec,
+    parseSeasonEpisode,
+    matchEpisodePattern,
+    pickVideoFileIds,
+    filterAndRankStreams,
+    handleStreamRequest,
+  };
 })();
 
 const {
@@ -4484,6 +4553,9 @@ export {
   startAddonServer,
   getConfig,
   detectVideoCodec,
+  parseSeasonEpisode,
+  matchEpisodePattern,
+  pickVideoFileIds,
 };
 
 // ---------------- HTTP Server ----------------
