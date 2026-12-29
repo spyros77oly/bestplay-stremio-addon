@@ -9,6 +9,7 @@ import {
   fetchTextWithRedirects,
   startAddonServer,
   getConfig,
+  detectVideoCodec,
 } from './server.js';
 import {
   normalizePlaybackProfile,
@@ -485,6 +486,29 @@ await test('getConfig defaults maxStreamSizeGb to Remux-ready values and honors 
   }
 });
 
+await test('detectVideoCodec infers HEVC for 4K UHD Remuxes without overriding explicit codec tags', () => {
+  assert.equal(
+    detectVideoCodec('Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.P7.TrueHD.Atmos-FraMeSToR.mkv'),
+    'H.265/HEVC',
+  );
+  assert.equal(
+    detectVideoCodec('Example.2024.2160p.UHD.BluRay.AVC-GRP.mkv'),
+    'H.264/AVC',
+  );
+  assert.equal(
+    detectVideoCodec('Example.2024.2160p.UHD.H.264-GRP.mkv'),
+    'H.264/AVC',
+  );
+  assert.equal(
+    detectVideoCodec('Example.2024.2160p.WEB-DL.AV1-GRP.mkv'),
+    'AV1',
+  );
+  assert.equal(
+    detectVideoCodec('Example.2024.2160p.WEB-DL.VP9-GRP.mkv'),
+    'VP9',
+  );
+});
+
 // --- Unit Tests: Greek Multi-Encoding Decoding ---
 await test('decodeSubtitleBuffer decodes UTF-8 BOM, Windows-1253, ISO-8859-7, and UTF-16 LE/BE', () => {
   // 1) UTF-8 with BOM + Greek accents
@@ -635,6 +659,12 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
+    assert.equal(health.version, '12.4.1');
+    assert.ok(health.playbackProfile === 'tv_safe' || health.playbackProfile === 'cinema_full');
+    assert.ok(typeof health.maxStreamSizeGb === 'number' && health.maxStreamSizeGb > 0);
+    assert.equal('debridApiKey' in health, false);
+    assert.equal('accessToken' in health, false);
+    assert.equal('tmdbApiKey' in health, false);
 
     // /manifest.json
     const manifestRes = await fetch(`${baseUrl}/manifest.json`);
