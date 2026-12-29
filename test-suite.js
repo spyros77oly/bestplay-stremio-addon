@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import net from 'node:net';
 import {
   buildManifest,
   validateManifest,
   filterAndRankStreams,
   handleSyncedSubtitleRequest,
+  fetchTextWithRedirects,
   startAddonServer,
 } from './server.js';
 import {
+  decodeSubtitleBuffer,
   parseSrtTimestampMs,
   formatSrtTimestampMs,
   parseSubtitleCuesMs,
@@ -289,6 +292,143 @@ await test('handleSyncedSubtitleRequest repairs timing, applies offset/FPS, and 
   });
   assert.equal(errRes.status, 502);
   assert.equal(errRes.srt, '');
+});
+
+// --- Unit Tests: Greek Multi-Encoding Decoding ---
+await test('decodeSubtitleBuffer decodes UTF-8 BOM, Windows-1253, ISO-8859-7, and UTF-16 LE/BE', () => {
+  // 1) UTF-8 with BOM + Greek accents
+  const utf8Str = '1\n00:00:01,000 --> 00:00:03,000\nΚαλημέρα κόσμε: ά, έ, ή, ί, ό, ύ, ώ\n';
+  const utf8BomBuf = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(utf8Str, 'utf8')]);
+  const utf8Decoded = decodeSubtitleBuffer(utf8BomBuf);
+  assert.equal(utf8Decoded, utf8Str);
+  assert.ok(!utf8Decoded.includes('\uFEFF'));
+  assert.ok(!utf8Decoded.includes('\uFFFD'));
+
+  // 2) Windows-1253 Greek bytes ('Άλφα Καλημέρα άέήίόύώ' -> 0xA2 for 'Ά')
+  const win1253Buf = Buffer.from([
+    0xa2, 0xeb, 0xf6, 0xe1, 0x20,
+    0xca, 0xe1, 0xeb, 0xe7, 0xec, 0xdd, 0xf1, 0xe1, 0x20,
+    0xdc, 0xdd, 0xde, 0xdf, 0xfc, 0xfd, 0xfe,
+  ]);
+  const win1253Decoded = decodeSubtitleBuffer(win1253Buf);
+  assert.equal(win1253Decoded, 'Άλφα Καλημέρα άέήίόύώ');
+  assert.ok(!win1253Decoded.includes('\uFFFD'));
+
+  // 3) ISO-8859-7 explicit content-type ('Άλφα' -> 0xB6 for 'Ά')
+  const iso88597Buf = Buffer.from([0xb6, 0xeb, 0xf6, 0xe1]);
+  const isoDecoded = decodeSubtitleBuffer(iso88597Buf, 'text/plain; charset=iso-8859-7');
+  assert.equal(isoDecoded, 'Άλφα');
+  assert.ok(!isoDecoded.includes('\uFFFD'));
+
+  // 4) UTF-16 LE with BOM
+  const sampleSrt = '1\n00:00:01,000 --> 00:00:03,000\nΚαλημέρα\n';
+  const utf16LeBuf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(sampleSrt, 'utf16le')]);
+  const utf16LeCues = parseSubtitleCuesMs(decodeSubtitleBuffer(utf16LeBuf));
+  assert.equal(utf16LeCues.length, 1);
+  assert.equal(utf16LeCues[0].text, 'Καλημέρα');
+
+  // 5) UTF-16 BE with BOM
+  const lePayload = Buffer.from(sampleSrt, 'utf16le');
+  const bePayload = Buffer.alloc(lePayload.length);
+  for (let i = 0; i < lePayload.length; i += 2) {
+    bePayload[i] = lePayload[i + 1];
+    bePayload[i + 1] = lePayload[i];
+  }
+  const utf16BeBuf = Buffer.concat([Buffer.from([0xfe, 0xff]), bePayload]);
+  const utf16BeCues = parseSubtitleCuesMs(decodeSubtitleBuffer(utf16BeBuf));
+  assert.equal(utf16BeCues.length, 1);
+  assert.equal(utf16BeCues[0].text, 'Καλημέρα');
+});
+
+// --- Integration Tests: Redirect SSRF Protection & Oversize Abort ---
+await test('fetchTextWithRedirects blocks untrusted redirects, malformed Location, redirect limit, and oversize responses', async () => {
+  let secretHit = false;
+  const mockSrv = http.createServer((req, res) => {
+    if (req.url === '/secret') {
+      secretHit = true;
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('SECRET');
+      return;
+    }
+    if (req.url === '/redir-local') {
+      res.writeHead(302, { Location: `http://127.0.0.1:${mockSrv.address().port}/secret` });
+      res.end();
+      return;
+    }
+    if (req.url === '/redir-evil') {
+      res.writeHead(302, { Location: 'https://evil.example/sub.srt' });
+      res.end();
+      return;
+    }
+    if (req.url === '/redir-malformed') {
+      res.writeHead(302, { Location: 'http://[::1' });
+      res.end();
+      return;
+    }
+    if (req.url === '/redir-loop') {
+      res.writeHead(302, { Location: 'https://opensubtitles.org/loop.srt' });
+      res.end();
+      return;
+    }
+    if (req.url === '/oversize') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('A'.repeat(2 * 1024 * 1024 + 4096));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=windows-1253' });
+    res.end(Buffer.from([0xca, 0xe1, 0xeb, 0xe7, 0xec, 0xdd, 0xf1, 0xe1]));
+  });
+
+  await new Promise((resolve) => mockSrv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${mockSrv.address().port}`;
+  try {
+    // 1) Redirect to local/internal IP blocked by default isTrustedSubtitleUrl
+    await assert.rejects(
+      () => fetchTextWithRedirects(`${base}/redir-local`),
+      /Untrusted redirect target URL/,
+    );
+    assert.equal(secretHit, false, 'Must not follow redirect to internal endpoint');
+
+    // 2) Redirect to untrusted HTTPS domain blocked
+    await assert.rejects(
+      () => fetchTextWithRedirects(`${base}/redir-evil`),
+      /Untrusted redirect target URL/,
+    );
+
+    // 3) Malformed Location header rejected cleanly
+    await assert.rejects(
+      () => fetchTextWithRedirects(`${base}/redir-malformed`),
+      /Malformed redirect Location/,
+    );
+
+    // 4) Redirect limit exceeded rejected cleanly
+    await assert.rejects(
+      () => fetchTextWithRedirects(`${base}/redir-loop`, { redirectsLeft: 0 }),
+      /Too many redirects/,
+    );
+
+    // 5) Oversize (> 2 MB) aborts immediately
+    await assert.rejects(
+      () => fetchTextWithRedirects(`${base}/oversize`),
+      /exceeds maximum size/,
+    );
+
+    // 6) Legacy Windows-1253 response decoded cleanly via Content-Type header
+    const decodedGreek = await fetchTextWithRedirects(`${base}/win1253`);
+    assert.equal(decodedGreek, 'Καλημέρα');
+
+    // 7) handleSyncedSubtitleRequest maps Untrusted redirect target URL to HTTP 400
+    const syncRedir = await handleSyncedSubtitleRequest({
+      srcUrl: 'https://opensubtitles-v3.strem.io/redir.srt',
+      fetchText: async () => {
+        throw new Error('Untrusted redirect target URL');
+      },
+    });
+    assert.equal(syncRedir.status, 400);
+    assert.equal(syncRedir.error, 'Untrusted subtitle redirect URL');
+  } finally {
+    await new Promise((resolve) => mockSrv.close(() => resolve()));
+  }
 });
 
 // --- Integration Tests: Live HTTP Endpoints ---

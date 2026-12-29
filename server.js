@@ -7,6 +7,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import {
+  decodeSubtitleBuffer,
   parseSubtitleCuesMs,
   formatCuesMsAsSrt,
   applyOffsetAndFps,
@@ -3400,6 +3401,7 @@ const {
   handleSubtitlesRequest,
   handleTranslatedSubtitleRequest,
   handleSyncedSubtitleRequest,
+  fetchTextWithRedirects,
 } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
@@ -3538,15 +3540,36 @@ function isTrustedSubtitleUrl(rawUrl) {
   }
 }
 
-function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = {}) {
+function fetchTextWithRedirects(
+  url,
+  {
+    timeoutMs = 10000,
+    redirectsLeft = 4,
+    maxBytes = 2 * 1024 * 1024,
+    validateUrl = isTrustedSubtitleUrl,
+  } = {},
+) {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
     let parsed;
     try {
       parsed = new URL(url);
     } catch (err) {
-      reject(err);
+      finishReject(err);
       return;
     }
+
     const transport = parsed.protocol === 'https:' ? https : http;
     const req = transport.request(
       parsed,
@@ -3560,35 +3583,71 @@ function fetchTextWithRedirects(url, { timeoutMs = 10000, redirectsLeft = 4 } = 
       },
       (res) => {
         const status = res.statusCode || 0;
-        if (status >= 300 && status < 400 && res.headers.location && redirectsLeft > 0) {
+        if (status >= 300 && status < 400 && res.headers.location) {
           res.resume();
-          const nextUrl = new URL(res.headers.location, parsed).toString();
+          if (redirectsLeft <= 0) {
+            finishReject(new Error('Too many redirects'));
+            return;
+          }
+          let nextUrl;
+          try {
+            nextUrl = new URL(res.headers.location, parsed).toString();
+          } catch {
+            finishReject(new Error('Malformed redirect Location'));
+            return;
+          }
+          if (typeof validateUrl === 'function' && !validateUrl(nextUrl)) {
+            finishReject(new Error('Untrusted redirect target URL'));
+            return;
+          }
           fetchTextWithRedirects(nextUrl, {
             timeoutMs,
             redirectsLeft: redirectsLeft - 1,
-          }).then(resolve, reject);
+            maxBytes,
+            validateUrl,
+          }).then(finishResolve, finishReject);
           return;
         }
         if (status < 200 || status >= 300) {
           res.resume();
-          reject(new Error(`Upstream subtitle HTTP ${status}`));
+          finishReject(new Error(`Upstream subtitle HTTP ${status}`));
           return;
         }
         const chunks = [];
         let totalLen = 0;
         res.on('data', (chunk) => {
+          if (settled) return;
           totalLen += chunk.length;
-          if (totalLen <= 2 * 1024 * 1024) {
-            chunks.push(chunk);
+          if (totalLen > maxBytes) {
+            const sizeErr = new Error('Upstream subtitle exceeds maximum size');
+            finishReject(sizeErr);
+            res.destroy();
+            req.destroy(sizeErr);
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on('error', (err) => finishReject(err));
+        res.on('end', () => {
+          if (settled) return;
+          try {
+            const decoded = decodeSubtitleBuffer(
+              Buffer.concat(chunks),
+              String(res.headers['content-type'] || ''),
+            );
+            finishResolve(decoded);
+          } catch (err) {
+            finishReject(err);
           }
         });
-        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
       }
     );
     req.on('timeout', () => {
-      req.destroy(new Error('Upstream subtitle timeout'));
+      const timeoutErr = new Error('Upstream subtitle timeout');
+      finishReject(timeoutErr);
+      req.destroy(timeoutErr);
     });
-    req.on('error', reject);
+    req.on('error', (err) => finishReject(err));
     req.end();
   });
 }
@@ -3979,11 +4038,20 @@ async function handleSyncedSubtitleRequest({
       offsetMs: appliedOffsetMs,
     };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : 'Subtitle sync failed';
+    if (rawMsg === 'Untrusted redirect target URL') {
+      return {
+        status: 400,
+        srt: '',
+        cacheHit: false,
+        error: 'Untrusted subtitle redirect URL',
+      };
+    }
     return {
       status: 502,
       srt: '',
       cacheHit: false,
-      error: err instanceof Error ? err.message : 'Subtitle sync failed',
+      error: rawMsg,
     };
   }
 }
@@ -4209,7 +4277,12 @@ async function handleSubtitlesRequest({
   };
 }
 
-  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest, handleSyncedSubtitleRequest };
+  return {
+    handleSubtitlesRequest,
+    handleTranslatedSubtitleRequest,
+    handleSyncedSubtitleRequest,
+    fetchTextWithRedirects,
+  };
 })();
 
 export {
@@ -4218,6 +4291,7 @@ export {
   handleSubtitlesRequest,
   handleTranslatedSubtitleRequest,
   handleSyncedSubtitleRequest,
+  fetchTextWithRedirects,
   handleCatalogRequest,
   handleMetaRequest,
   buildManifest,

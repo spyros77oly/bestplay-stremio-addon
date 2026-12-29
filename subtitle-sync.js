@@ -46,6 +46,58 @@ function extractReleaseGroup(filename) {
 }
 
 /**
+ * Decodes subtitle bytes into a clean UTF-8 JavaScript string.
+ * Supports UTF-8 BOM, UTF-16 LE/BE BOM, explicit `content-type` charset
+ * (`iso-8859-7`, `windows-1253`/`cp1253`), strict UTF-8 validation, and
+ * `windows-1253` fallback for legacy Greek `.srt` files.
+ */
+export function decodeSubtitleBuffer(buffer, contentType = '') {
+  if (typeof buffer === 'string') return buffer;
+  if (!buffer || buffer.length === 0) return '';
+
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (bytes.length === 0) return '';
+
+  // 1) BOM detection
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    return new TextDecoder('utf-8').decode(bytes.subarray(3));
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    const payload = bytes.subarray(2);
+    try {
+      return new TextDecoder('utf-16be').decode(payload);
+    } catch {
+      const evenLen = payload.length - (payload.length % 2);
+      const swapped = new Uint8Array(evenLen);
+      for (let i = 0; i < evenLen; i += 2) {
+        swapped[i] = payload[i + 1];
+        swapped[i + 1] = payload[i];
+      }
+      return new TextDecoder('utf-16le').decode(swapped);
+    }
+  }
+
+  // 2) Explicit Content-Type charset hint
+  const ct = String(contentType || '');
+  if (/charset\s*=\s*["']?iso-8859-7/i.test(ct)) {
+    return new TextDecoder('iso-8859-7').decode(bytes);
+  }
+  if (/charset\s*=\s*["']?(?:windows-1253|cp1253)/i.test(ct)) {
+    return new TextDecoder('windows-1253').decode(bytes);
+  }
+
+  // 3) Strict UTF-8 first, falling back to Windows-1253 on invalid byte sequences
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1253').decode(bytes);
+  }
+}
+
+/**
  * Parses an SRT or WebVTT timestamp into integer milliseconds.
  * Supports `HH:MM:SS,mmm`, `HH:MM:SS.mmm`, `MM:SS.mmm`, and optional leading `-`.
  * Returns `null` for invalid strings.
