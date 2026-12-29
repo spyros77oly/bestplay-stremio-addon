@@ -24,6 +24,7 @@ import {
   formatCuesMsAsSrt,
   checkAndRepairTiming,
   applyOffsetAndFps,
+  alignCuesToReference,
   detectFpsFromText,
   scoreSubtitleCandidateSync,
   rankSubtitlesGreekFirstGlobal,
@@ -506,6 +507,182 @@ await test('detectVideoCodec infers HEVC for 4K UHD Remuxes without overriding e
   assert.equal(
     detectVideoCodec('Example.2024.2160p.WEB-DL.VP9-GRP.mkv'),
     'VP9',
+  );
+});
+
+// --- Unit Tests: Reference-Track Cue Alignment & Match-Aware Ranking ---
+await test('alignCuesToReference recovers constant offsets, FPS drift, rejects bad cuts/short tracks, and detects noop', () => {
+  // Deterministic non-uniform cue timeline across 20 minutes
+  const baseCues = [];
+  let cursor = 10_000;
+  for (let i = 0; i < 60; i++) {
+    const gap = 3_000 + ((i * 1973) % 11_000);
+    cursor += gap;
+    baseCues.push({ startMs: cursor, endMs: cursor + 2_200, text: `Line ${i + 1}` });
+  }
+
+  // 1) +3500 ms constant offset
+  const refPlus = baseCues.map((c) => ({ ...c, startMs: c.startMs + 3500, endMs: c.endMs + 3500 }));
+  const rPlus = alignCuesToReference(baseCues, refPlus);
+  assert.equal(rPlus.aligned, true);
+  assert.equal(rPlus.changed, true);
+  assert.ok(Math.abs(rPlus.offsetMs - 3500) <= 200, `Expected ~+3500ms, got ${rPlus.offsetMs}`);
+  assert.equal(rPlus.fpsRatio, 1);
+  assert.ok(rPlus.confidence >= 0.9);
+
+  // 2) -7200 ms constant offset
+  const refMinus = baseCues.map((c) => ({ ...c, startMs: c.startMs - 7200, endMs: c.endMs - 7200 }));
+  const rMinus = alignCuesToReference(baseCues, refMinus);
+  assert.equal(rMinus.aligned, true);
+  assert.equal(rMinus.changed, true);
+  assert.ok(Math.abs(rMinus.offsetMs - (-7200)) <= 200, `Expected ~-7200ms, got ${rMinus.offsetMs}`);
+
+  // 3) FPS drift 23.976 -> 25 combined with +1800 ms offset
+  const ratio = 25 / 23.976;
+  const refFps = baseCues.map((c) => ({
+    ...c,
+    startMs: Math.round(c.startMs * ratio + 1800),
+    endMs: Math.round(c.endMs * ratio + 1800),
+  }));
+  const rFps = alignCuesToReference(baseCues, refFps);
+  assert.equal(rFps.aligned, true);
+  assert.equal(rFps.changed, true);
+  assert.ok(Math.abs(rFps.fpsRatio - ratio) < 0.005, `Expected ratio ~${ratio}, got ${rFps.fpsRatio}`);
+  assert.ok(Math.abs(rFps.offsetMs - 1800) <= 300, `Expected ~+1800ms, got ${rFps.offsetMs}`);
+
+  // 4) Already-aligned (<= 250 ms jitter) -> noop
+  const refJitter = baseCues.map((c, i) => ({
+    ...c,
+    startMs: c.startMs + (i % 2 === 0 ? 120 : -90),
+    endMs: c.endMs + (i % 2 === 0 ? 120 : -90),
+  }));
+  const rNoop = alignCuesToReference(baseCues, refJitter);
+  assert.equal(rNoop.aligned, true);
+  assert.equal(rNoop.changed, false);
+  assert.equal(rNoop.reason, 'already_aligned');
+
+  // 5) Unrelated random timings -> rejected by confidence gate
+  const randomRef = baseCues.map((c, i) => ({
+    ...c,
+    startMs: ((i * 37_123) % 600_000) + 5_000,
+    endMs: ((i * 37_123) % 600_000) + 7_000,
+  })).sort((a, b) => a.startMs - b.startMs);
+  const rBad = alignCuesToReference(baseCues, randomRef);
+  assert.equal(rBad.aligned, false);
+
+  // 6) Mid-episode +12s cut (first half matches, second half jumps) -> rejected
+  const cutRef = baseCues.map((c, i) => ({
+    ...c,
+    startMs: c.startMs + (i >= 30 ? 12_000 : 0),
+    endMs: c.endMs + (i >= 30 ? 12_000 : 0),
+  }));
+  const rCut = alignCuesToReference(baseCues, cutRef);
+  assert.equal(rCut.aligned, false, 'Mid-episode +12s cut must not pass confidence gate');
+
+  // 7) Insufficient cues (< 20) -> rejected safely
+  const rShort = alignCuesToReference(baseCues.slice(0, 10), refPlus.slice(0, 10));
+  assert.equal(rShort.aligned, false);
+  assert.equal(rShort.reason, 'insufficient_cues');
+});
+
+await test('handleSyncedSubtitleRequest with refUrl aligns cues, blocks untrusted refUrl, and falls back safely', async () => {
+  const buildSrt = (offsetMs) => {
+    const lines = [];
+    let t = 10_000;
+    for (let i = 0; i < 40; i++) {
+      t += 3_000 + ((i * 1301) % 5_000);
+      const s = formatSrtTimestampMs(t + offsetMs);
+      const e = formatSrtTimestampMs(t + offsetMs + 2_000);
+      lines.push(`${i + 1}\n${s} --> ${e}\nΚαλημέρα ${i + 1}`);
+    }
+    return lines.join('\n\n') + '\n';
+  };
+
+  // 1) Happy path alignment (+4000 ms)
+  const okAlign = await handleSyncedSubtitleRequest({
+    srcUrl: 'https://opensubtitles-v3.strem.io/el-src.srt',
+    refUrl: 'https://opensubtitles-v3.strem.io/en-ref.srt',
+    fetchText: async (u) => (u.includes('en-ref') ? buildSrt(4000) : buildSrt(0)),
+  });
+  assert.equal(okAlign.status, 200);
+  assert.equal(okAlign.alignStatus, 'aligned');
+  assert.ok(Math.abs(okAlign.offsetMs - 4000) <= 200);
+  assert.ok(okAlign.alignConfidence >= 0.9);
+  assert.match(okAlign.srt, /Καλημέρα 1/);
+
+  // 2) Untrusted refUrl -> 400
+  const badRef = await handleSyncedSubtitleRequest({
+    srcUrl: 'https://opensubtitles-v3.strem.io/el-src.srt',
+    refUrl: 'http://127.0.0.1/secret.srt',
+  });
+  assert.equal(badRef.status, 400);
+
+  // 3) Failing refUrl -> graceful 200 fallback to repaired unshifted source
+  const fallbackRef = await handleSyncedSubtitleRequest({
+    srcUrl: 'https://opensubtitles-v3.strem.io/el-src.srt',
+    refUrl: 'https://opensubtitles-v3.strem.io/broken-ref.srt',
+    fetchText: async (u) => {
+      if (u.includes('broken-ref')) throw new Error('ref timeout');
+      return buildSrt(0);
+    },
+  });
+  assert.equal(fallbackRef.status, 200);
+  assert.equal(fallbackRef.alignStatus, 'fallback');
+  assert.match(fallbackRef.srt, /Καλημέρα 1/);
+});
+
+await test('rankSubtitlesGreekFirstGlobal enforces match-aware ordering', () => {
+  // Case A: aligned human Greek -> matched Auto-Sync -> unmatched human Greek -> global
+  const orderA = rankSubtitlesGreekFirstGlobal({
+    greekCandidates: [
+      { score: 500, isExactSync: false, entry: { id: 'el-unmatched', lang: 'ell', url: 'https://a/el-u.srt' } },
+    ],
+    alignedGreekCandidates: [
+      { score: 1000, entry: { id: 'el-aligned', lang: 'ell', url: 'https://a/el-align.srt' } },
+    ],
+    translatedGreekCandidates: [
+      { score: 800, isExactSync: true, entry: { id: 'tr-matched', lang: 'ell', url: 'https://a/tr-m.srt' } },
+    ],
+    globalCandidates: [
+      { score: 900, entry: { id: 'en-1', lang: 'eng', url: 'https://a/en1.srt' } },
+    ],
+  });
+  assert.deepEqual(
+    orderA.map((x) => x.id),
+    ['el-aligned', 'tr-matched', 'el-unmatched', 'en-1'],
+  );
+
+  // Case B: no aligned track -> matched Auto-Sync outranks unmatched human Greek
+  const orderB = rankSubtitlesGreekFirstGlobal({
+    greekCandidates: [
+      { score: 500, isExactSync: false, entry: { id: 'el-unmatched', lang: 'ell', url: 'https://a/el-u.srt' } },
+    ],
+    translatedGreekCandidates: [
+      { score: 800, isExactSync: true, entry: { id: 'tr-matched', lang: 'ell', url: 'https://a/tr-m.srt' } },
+    ],
+    globalCandidates: [
+      { score: 900, entry: { id: 'en-1', lang: 'eng', url: 'https://a/en1.srt' } },
+    ],
+  });
+  assert.deepEqual(
+    orderB.map((x) => x.id),
+    ['tr-matched', 'el-unmatched', 'en-1'],
+  );
+
+  // Case C: matched human Greek still beats everything!
+  const orderC = rankSubtitlesGreekFirstGlobal({
+    greekCandidates: [
+      { score: 900, isExactSync: true, entry: { id: 'el-matched', lang: 'ell', url: 'https://a/el-m.srt' } },
+      { score: 500, isExactSync: false, entry: { id: 'el-unmatched', lang: 'ell', url: 'https://a/el-u.srt' } },
+    ],
+    translatedGreekCandidates: [
+      { score: 800, isExactSync: true, entry: { id: 'tr-matched', lang: 'ell', url: 'https://a/tr-m.srt' } },
+    ],
+    globalCandidates: [],
+  });
+  assert.deepEqual(
+    orderC.map((x) => x.id),
+    ['el-matched', 'tr-matched', 'el-unmatched'],
   );
 });
 
