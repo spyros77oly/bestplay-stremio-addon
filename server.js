@@ -25,6 +25,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const publicDir = path.resolve(__dirname, 'public');
 
+const ADDON_VERSION = '12.4.1';
+
 const EMBEDDED_ASSETS = {
   'logo-256.svg': {
     mime: 'image/svg+xml; charset=utf-8',
@@ -810,7 +812,7 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
 
   return {
     id: manifestId,
-    version: '12.4.0',
+    version: ADDON_VERSION,
     name: displayName,
     description: kidsOnly
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
@@ -1375,7 +1377,7 @@ async function handleMetaRequest({
   return { handleMetaRequest };
 })();
 
-const { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest } = (() => {
+const { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, detectVideoCodec, filterAndRankStreams, handleStreamRequest } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series', 'anime']);
 const IMDB_ID_RE = /^(?:tt\d+(?::\d+:\d+)?|kitsu:\d+(?::\d+)?|tmdb:\d+(?::\d+:\d+)?)$/i;
@@ -1929,8 +1931,17 @@ function detectResolution(text) {
 }
 
 function detectVideoCodec(text) {
-  if (/(?<![a-z0-9])av1(?![a-z0-9])/i.test(text)) return 'AV1';
-  if (/(?<![a-z0-9])(x265|hevc|h\.?265)(?![a-z0-9])/i.test(text)) return 'H.265/HEVC';
+  const s = String(text || '');
+  if (/(?<![a-z0-9])av1(?![a-z0-9])/i.test(s)) return 'AV1';
+  if (/(?<![a-z0-9])vp9(?![a-z0-9])/i.test(s)) return 'VP9';
+  if (/(?<![a-z0-9])(x265|hevc|h\.?265)(?![a-z0-9])/i.test(s)) return 'H.265/HEVC';
+  if (/(?<![a-z0-9])(x264|h\.?264|avc)(?![a-z0-9])/i.test(s)) return 'H.264/AVC';
+  if (
+    /(?<![a-z0-9])(2160p|uhd)(?![a-z0-9])/i.test(s) &&
+    /(?<![a-z0-9])(blu-?ray|remux)(?![a-z0-9])/i.test(s)
+  ) {
+    return 'H.265/HEVC';
+  }
   return 'H.264/AVC';
 }
 
@@ -3429,7 +3440,7 @@ async function handleStreamRequest({
   };
 }
 
-  return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
+  return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, detectVideoCodec, filterAndRankStreams, handleStreamRequest };
 })();
 
 const {
@@ -4334,6 +4345,7 @@ export {
   createRequestHandler,
   startAddonServer,
   getConfig,
+  detectVideoCodec,
 };
 
 // ---------------- HTTP Server ----------------
@@ -4525,7 +4537,21 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       const accessToken = String(process.env.ACCESS_TOKEN || envConfig.accessToken || '').trim();
 
       if (rawPathname === '/favicon.ico') { res.statusCode = 204; res.end(); return; }
-      if (rawPathname === '/health') { sendJson(res, 200, { ok: true, status: 'healthy' }, { cacheControl: 'no-store' }); return; }
+      if (rawPathname === '/health') {
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            status: 'healthy',
+            version: ADDON_VERSION,
+            playbackProfile: envConfig.playbackProfile,
+            maxStreamSizeGb: envConfig.maxStreamSizeGb,
+          },
+          { cacheControl: 'no-store' }
+        );
+        return;
+      }
       if (rawPathname === '/robots.txt') {
         const body = 'User-agent: *\nDisallow: /\n';
         res.statusCode = 200;
