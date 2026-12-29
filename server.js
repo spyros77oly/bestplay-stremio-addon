@@ -6,6 +6,14 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
+import {
+  parseSubtitleCuesMs,
+  formatCuesMsAsSrt,
+  applyOffsetAndFps,
+  detectFpsFromText,
+  scoreSubtitleCandidateSync,
+  rankSubtitlesGreekFirstGlobal,
+} from './subtitle-sync.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3388,7 +3396,11 @@ async function handleStreamRequest({
   return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
 })();
 
-const { handleSubtitlesRequest, handleTranslatedSubtitleRequest } = (() => {
+const {
+  handleSubtitlesRequest,
+  handleTranslatedSubtitleRequest,
+  handleSyncedSubtitleRequest,
+} = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
 const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
@@ -3897,12 +3909,91 @@ async function handleTranslatedSubtitleRequest({
 }
 
 /**
+ * Fetches a trusted upstream SRT/VTT subtitle, applies optional offset (ms) and
+ * frame-rate conversion (sourceFps -> targetFps), checks & repairs cue timings,
+ * caches the result for 24h, and returns UTF-8 SubRip text.
+ */
+async function handleSyncedSubtitleRequest({
+  srcUrl,
+  offsetMs = 0,
+  sourceFps = 0,
+  targetFps = 0,
+  cache = null,
+  fetchText = fetchTextWithRedirects,
+}) {
+  const cleanUrl = String(srcUrl || '').trim();
+  if (!isTrustedSubtitleUrl(cleanUrl)) {
+    return { status: 400, srt: '', cacheHit: false, error: 'Untrusted subtitle source URL' };
+  }
+
+  const safeOffset = Math.max(-600_000, Math.min(600_000, Math.round(Number(offsetMs) || 0)));
+  const safeSrcFps = Number(sourceFps) || 0;
+  const safeDstFps = Number(targetFps) || 0;
+  const cacheKey = `sub_sync:v1:${safeOffset}:${safeSrcFps}:${safeDstFps}:${cleanUrl}`;
+
+  if (cache) {
+    const cached = cache.get(cacheKey);
+    if (cached && typeof cached.srt === 'string' && cached.srt.includes('-->')) {
+      return {
+        status: 200,
+        srt: cached.srt,
+        cacheHit: true,
+        report: cached.report,
+        ratio: cached.ratio,
+        offsetMs: cached.offsetMs,
+      };
+    }
+  }
+
+  try {
+    const rawSub = await fetchText(cleanUrl, { timeoutMs: 10000 });
+    const parsedCues = parseSubtitleCuesMs(rawSub);
+    if (parsedCues.length === 0) {
+      throw new Error('No subtitle cues found in upstream file');
+    }
+
+    const { cues: syncedCues, report, ratio, offsetMs: appliedOffsetMs } = applyOffsetAndFps(
+      parsedCues,
+      {
+        offsetMs: safeOffset,
+        sourceFps: safeSrcFps,
+        targetFps: safeDstFps,
+      }
+    );
+    const srt = formatCuesMsAsSrt(syncedCues);
+
+    if (cache && srt.includes('-->')) {
+      cache.set(
+        cacheKey,
+        { srt, report, ratio, offsetMs: appliedOffsetMs },
+        TRANSLATION_CACHE_TTL_MS
+      );
+    }
+
+    return {
+      status: 200,
+      srt,
+      cacheHit: false,
+      report,
+      ratio,
+      offsetMs: appliedOffsetMs,
+    };
+  } catch (err) {
+    return {
+      status: 502,
+      srt: '',
+      cacheHit: false,
+      error: err instanceof Error ? err.message : 'Subtitle sync failed',
+    };
+  }
+}
+
+/**
  * Handles live Stremio subtitle requests (`/subtitles/:type/:id.json` & `/:extra.json`).
- * 1) Fetches Greek (`ell`) subtitles in parallel from OpenSubtitles v3 & OpenSubtitles PRO.
- * 2) Fixes movie & series scoring (reads `sub.title`, penalizes TELESYNC/CAM/CD1 rips, rewards BluRay/WEB-DL).
- * 3) Guarantees 100% Greek coverage on EVERY series episode & movie by automatically providing
- *    release-matched on-the-fly Greek translated tracks (`/api/subtitles/translate.srt`) whenever
- *    human Greek subtitles are missing (e.g. Fauda S03E01) or as synced backups.
+ * 1) Fetches Greek (`ell`) and global subtitles in parallel from OpenSubtitles v3 & OpenSubtitles PRO.
+ * 2) Scores candidates by hash, byte size, release group/cut, tokens, FPS & rip quality.
+ * 3) Ranks Greek-first (human Greek -> auto-translated Greek backups) followed by global languages,
+ *    with immediate fallback on empty extra queries or upstream errors/timeouts.
  */
 async function handleSubtitlesRequest({
   type,
@@ -3925,15 +4016,19 @@ async function handleSubtitlesRequest({
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
   const videoFilename = String(parsedExtra.filename || '');
   const videoHash = String(parsedExtra.videoHash || '');
+  const videoSize = Number(parsedExtra.videoSize || 0) || 0;
+  const videoFps = detectFpsFromText(videoFilename);
   const ctx = {
     releaseTokens: tokenizeFilename(videoFilename),
     videoCut: detectReleaseCut(videoFilename),
     videoGroup: extractReleaseGroup(videoFilename),
     videoHash,
+    videoSize,
+    videoFps,
   };
 
   const cleanOrigin = String(origin || '').replace(/\/+$/, '');
-  const cacheKey = `subtitles:v2:${cleanOrigin}:${type}:${cleanId}:${videoHash || ''}:${videoFilename || 'default'}`;
+  const cacheKey = `subtitles:v3:${cleanOrigin}:${type}:${cleanId}:${videoHash || ''}:${videoSize || 0}:${videoFilename || 'default'}`;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -3959,7 +4054,7 @@ async function handleSubtitlesRequest({
     fetchJsonWithTimeout(osProUrl, { timeoutMs: timeoutBudget }),
   ]);
 
-  // If passing filename/hash extra yielded empty results, retry bare IMDb ID cleanly
+  // If passing filename/hash/size extra yielded empty results, retry bare IMDb ID cleanly
   if (
     extraPath &&
     (!Array.isArray(v3Resp?.subtitles) || v3Resp.subtitles.length === 0) &&
@@ -3979,6 +4074,7 @@ async function handleSubtitlesRequest({
 
   const seenUrls = new Set();
   const greekCandidates = [];
+  const globalCandidates = [];
   const fallbackSourceCandidates = [];
 
   const collect = (rawList, sourceName, priorityBoost, collectFallbacks = false) => {
@@ -3993,14 +4089,17 @@ async function handleSubtitlesRequest({
         if (seenUrls.has(subUrl)) continue;
         seenUrls.add(subUrl);
 
-        const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
-          sub,
-          sourceName,
-          priorityBoost,
-          ctx
-        );
-        const syncPrefix = isExactSync
-          ? '🇬🇷 Ελληνικά (Exact Sync · BestPlay)'
+        const { score, fileMeta, isExactSync, isHashMatch, isSizeMatch } =
+          scoreSubtitleCandidateSync(sub, sourceName, priorityBoost, ctx);
+        const matchTag = isHashMatch
+          ? 'Hash Match'
+          : isSizeMatch
+            ? 'Size Match'
+            : isExactSync
+              ? 'Exact Sync'
+              : '';
+        const syncPrefix = matchTag
+          ? `🇬🇷 Ελληνικά (${matchTag} · BestPlay)`
           : '🇬🇷 Ελληνικά (BestPlay)';
 
         greekCandidates.push({
@@ -4012,25 +4111,40 @@ async function handleSubtitlesRequest({
             label: `${syncPrefix} · ${fileMeta}`,
           },
         });
-      } else if (collectFallbacks && isTrustedSubtitleUrl(subUrl)) {
+      } else {
         const isEng = ENGLISH_LANGS.has(lang);
         const mappedIso2 = SUB_LANG_TO_ISO2[lang] || 'auto';
         const isEuro = EUROPEAN_PRIORITY_ISO2.has(mappedIso2);
         const langBoost = isEng ? 650 : isEuro ? 350 : 0;
-        const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
+        const { score, fileMeta, isExactSync } = scoreSubtitleCandidateSync(
           sub,
           sourceName,
           langBoost,
           ctx
         );
-        fallbackSourceCandidates.push({
-          score,
-          url: subUrl,
-          sourceLang: isEng ? 'en' : mappedIso2,
-          fileMeta,
-          isExactSync,
-          id: String(sub.id || `src-${fallbackSourceCandidates.length + 1}`),
-        });
+
+        if (/^[a-z]{2,3}$/i.test(lang)) {
+          globalCandidates.push({
+            score,
+            entry: {
+              id: String(sub.id || `${lang}-${globalCandidates.length + 1}`),
+              url: subUrl,
+              lang,
+              label: `${isExactSync ? 'Sync · ' : ''}${fileMeta} (${lang.toUpperCase()})`,
+            },
+          });
+        }
+
+        if (collectFallbacks && isTrustedSubtitleUrl(subUrl)) {
+          fallbackSourceCandidates.push({
+            score,
+            url: subUrl,
+            sourceLang: isEng ? 'en' : mappedIso2,
+            fileMeta,
+            isExactSync,
+            id: String(sub.id || `src-${fallbackSourceCandidates.length + 1}`),
+          });
+        }
       }
     }
   };
@@ -4047,44 +4161,42 @@ async function handleSubtitlesRequest({
     collect(proEngResp?.subtitles, 'OpenSubtitles PRO EN', 100, true);
   }
 
-  greekCandidates.sort((a, b) => b.score - a.score);
-  fallbackSourceCandidates.sort((a, b) => b.score - a.score);
-
-  const finalSubtitles = [];
-  const maxHuman = greekCandidates.length > 0 ? 8 : 0;
-  for (const item of greekCandidates.slice(0, maxHuman)) {
-    finalSubtitles.push(item.entry);
-  }
-
-  // Always attach on-the-fly Auto-Translated Greek tracks:
-  // - Top 3 when 0 human Greek subtitles exist (e.g. Fauda S03E01) -> instant automatic Greek playback!
-  // - 2 synced backup tracks at the end when human Greek exists -> guarantees sync on every movie/series!
+  const translatedGreekCandidates = [];
   if (cleanOrigin && fallbackSourceCandidates.length > 0) {
-    const maxTranslated = greekCandidates.length === 0 ? 3 : 2;
+    fallbackSourceCandidates.sort((a, b) => b.score - a.score);
     const seenFallbackUrls = new Set();
-    let added = 0;
-
     for (const fb of fallbackSourceCandidates) {
-      if (added >= maxTranslated) break;
+      if (translatedGreekCandidates.length >= 3) break;
       if (seenFallbackUrls.has(fb.url)) continue;
       seenFallbackUrls.add(fb.url);
-      added++;
 
       const translateUrl = `${cleanOrigin}/api/subtitles/translate.srt?src=${encodeURIComponent(
         fb.url
       )}&sl=${encodeURIComponent(fb.sourceLang)}`;
       const syncTag = fb.isExactSync ? 'Auto-Sync Μετάφραση' : 'Αυτόματη Μετάφραση';
 
-      finalSubtitles.push({
-        id: `bestplay-tr-el-${fb.id}`,
-        url: translateUrl,
-        lang: 'ell',
-        label: `🇬🇷 Ελληνικά (${syncTag} · BestPlay) · ${fb.fileMeta}`,
+      translatedGreekCandidates.push({
+        score: fb.score,
+        entry: {
+          id: `bestplay-tr-el-${fb.id}`,
+          url: translateUrl,
+          lang: 'ell',
+          label: `🇬🇷 Ελληνικά (${syncTag} · BestPlay) · ${fb.fileMeta}`,
+        },
       });
     }
   }
 
-  const payload = { subtitles: finalSubtitles.slice(0, 10) };
+  const finalSubtitles = rankSubtitlesGreekFirstGlobal({
+    greekCandidates,
+    globalCandidates,
+    translatedGreekCandidates,
+    maxGreek: 6,
+    maxGlobal: 4,
+    maxTotal: 12,
+  });
+
+  const payload = { subtitles: finalSubtitles };
 
   if (cache && payload.subtitles.length > 0) {
     cache.set(cacheKey, payload, cacheTtlMs);
@@ -4097,7 +4209,7 @@ async function handleSubtitlesRequest({
   };
 }
 
-  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest };
+  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest, handleSyncedSubtitleRequest };
 })();
 
 export {
@@ -4105,6 +4217,7 @@ export {
   handleStreamRequest,
   handleSubtitlesRequest,
   handleTranslatedSubtitleRequest,
+  handleSyncedSubtitleRequest,
   handleCatalogRequest,
   handleMetaRequest,
   buildManifest,
@@ -4491,6 +4604,37 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           } catch {}
         }
         sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
+        return;
+      }
+
+      if (/^(?:\/[^/]+)?\/api\/subtitles\/sync\.srt$/.test(pathname)) {
+        const srcUrl = parsedUrl.searchParams.get('src') || '';
+        const offsetMs = Number(parsedUrl.searchParams.get('offsetMs') || 0) || 0;
+        const sourceFps = Number(parsedUrl.searchParams.get('srcFps') || 0) || 0;
+        const targetFps = Number(parsedUrl.searchParams.get('dstFps') || 0) || 0;
+        const syncResult = await handleSyncedSubtitleRequest({
+          srcUrl,
+          offsetMs,
+          sourceFps,
+          targetFps,
+          cache,
+        });
+        if (syncResult.status !== 200 || !syncResult.srt) {
+          sendJson(res, syncResult.status || 502, {
+            error: { message: syncResult.error || 'Subtitle sync unavailable' },
+          });
+          return;
+        }
+        const buf = Buffer.from(syncResult.srt, 'utf8');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/x-subrip; charset=utf-8');
+        res.setHeader('Content-Length', buf.length);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('X-Cache', syncResult.cacheHit ? 'HIT' : 'MISS');
+        res.setHeader('X-Sync-Repaired', String(syncResult.report?.repaired ?? 0));
+        res.setHeader('X-Sync-Offset-Ms', String(syncResult.offsetMs ?? 0));
+        res.setHeader('X-Sync-Fps-Ratio', String(syncResult.ratio ?? 1));
+        res.end(buf);
         return;
       }
 
