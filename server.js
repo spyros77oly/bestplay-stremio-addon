@@ -27,7 +27,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const publicDir = path.resolve(__dirname, 'public');
 
-const ADDON_VERSION = '12.4.1';
+const ADDON_VERSION = '12.5.0';
 
 const EMBEDDED_ASSETS = {
   'logo-256.svg': {
@@ -50,13 +50,58 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
 };
 
+const PLYTHERIN_ASSET_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.svg'];
+
+const PUBLIC_IMAGE_ALLOWLIST = new Map([
+  ['/logo-256.svg', 'logo-256.svg'],
+  ['/background-1920.svg', 'background-1920.svg'],
+  ...PLYTHERIN_ASSET_EXTS.flatMap((ext) => [
+    [`/plytherin-logo${ext}`, `plytherin-logo${ext}`],
+    [`/public/plytherin-logo${ext}`, `plytherin-logo${ext}`],
+    [`/plytherin-background${ext}`, `plytherin-background${ext}`],
+    [`/public/plytherin-background${ext}`, `plytherin-background${ext}`],
+  ]),
+]);
+
+function findPublicBrandingAsset(baseName) {
+  for (const ext of PLYTHERIN_ASSET_EXTS) {
+    const filename = `${baseName}${ext}`;
+    const resolved = path.resolve(publicDir, filename);
+    if (resolved.startsWith(publicDir + path.sep) && fs.existsSync(resolved)) {
+      try {
+        if (fs.statSync(resolved).isFile()) return { filename, resolved, ext };
+      } catch {}
+    }
+  }
+  return null;
+}
+
+function sendStaticAsset(res, { contentType, data, cacheControl = 'public, max-age=86400' }) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Length', data.length);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', cacheControl);
+  res.end(data);
+}
+
 const STATIC_ALIASES = {
   '/logo-256.svg': 'logo-256.svg',
   '/background-1920.svg': 'background-1920.svg',
+  ...Object.fromEntries(
+    PLYTHERIN_ASSET_EXTS.flatMap((ext) => [
+      [`/plytherin-logo${ext}`, `plytherin-logo${ext}`],
+      [`/public/plytherin-logo${ext}`, `plytherin-logo${ext}`],
+      [`/plytherin-background${ext}`, `plytherin-background${ext}`],
+      [`/public/plytherin-background${ext}`, `plytherin-background${ext}`],
+    ])
+  ),
   '/bestplay-config_Version10.html': 'bestplay-config_Version10.html',
   '/bestplay-config_Version10': 'bestplay-config_Version10.html',
   '/bestplay-config-v10.html': 'bestplay-config_Version10.html',
@@ -801,16 +846,19 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
   const customName = opts.name ? String(opts.name).trim() : '';
   const displayName = kidsOnly
     ? customName
-      ? `BestPlay Kids · ${customName}`
-      : 'BestPlay Kids · Ασφαλές Παιδικό Προφίλ (EL)'
+      ? `Plytherin Kids · ${customName}`
+      : 'Plytherin Kids · Ασφαλές Παιδικό Προφίλ (EL)'
     : customName
-      ? `BestPlay · ${customName}`
-      : 'BestPlay Universal · 4K Atmos + Supporter Suite (EL)';
+      ? `Plytherin · ${customName}`
+      : 'Plytherin';
 
   const qualitySummary =
     opts.maxRes === '1080p'
       ? `1080p Light ≤${opts.maxSizeGb || 8}GB`
       : `4K UHD DV/HDR + Dolby Atmos ≤${opts.maxSizeGb || 40}GB`;
+
+  const logoAsset = findPublicBrandingAsset('plytherin-logo');
+  const backgroundAsset = findPublicBrandingAsset('plytherin-background');
 
   return {
     id: manifestId,
@@ -819,8 +867,8 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
     description: kidsOnly
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
       : `${qualitySummary} · 8 Pure Real-Debrid Indexers (Zero P2P) · EON TV Box Safe Backup · 22 Ζωντανοί Κατάλογοι IPTV Επιπέδου · 100% Αυθεντικός Ήχος & Ελληνικοί Υπότιτλοι.`,
-    logo: `${cleanOrigin}/logo-256.svg`,
-    background: `${cleanOrigin}/background-1920.svg`,
+    logo: `${cleanOrigin}/${logoAsset ? logoAsset.filename : 'logo-256.svg'}`,
+    background: `${cleanOrigin}/${backgroundAsset ? backgroundAsset.filename : 'background-1920.svg'}`,
     types: ['movie', 'series', 'anime'],
     resources: ['catalog', 'meta', 'stream', 'subtitles'],
     idPrefixes: ['tt', 'kitsu', 'tmdb'],
@@ -4832,15 +4880,29 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
-      if (rawPathname === '/logo-256.svg' || rawPathname === '/background-1920.svg') {
-        const mappedImg = STATIC_ALIASES[rawPathname];
-        const embeddedImg = EMBEDDED_ASSETS[mappedImg];
+      const allowlistedImg = PUBLIC_IMAGE_ALLOWLIST.get(rawPathname);
+      if (allowlistedImg) {
+        const resolvedImg = path.resolve(publicDir, allowlistedImg);
+        if (resolvedImg.startsWith(publicDir + path.sep) && fs.existsSync(resolvedImg)) {
+          try {
+            if (fs.statSync(resolvedImg).isFile()) {
+              const ext = path.extname(resolvedImg).toLowerCase();
+              sendStaticAsset(res, {
+                contentType: MIME_TYPES[ext] || 'application/octet-stream',
+                data: fs.readFileSync(resolvedImg),
+                cacheControl: 'public, max-age=86400',
+              });
+              return;
+            }
+          } catch {}
+        }
+        const embeddedImg = EMBEDDED_ASSETS[allowlistedImg];
         if (embeddedImg) {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', embeddedImg.mime);
-          res.setHeader('Content-Length', embeddedImg.data.length);
-          res.setHeader('Cache-Control', 'public, max-age=86400');
-          res.end(embeddedImg.data);
+          sendStaticAsset(res, {
+            contentType: embeddedImg.mime,
+            data: embeddedImg.data,
+            cacheControl: 'public, max-age=86400',
+          });
           return;
         }
       }
@@ -4942,7 +5004,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         }
         const seg = String(manifestMatch[1] || '');
         const profileOpts = parseProfileSegment(seg) || {};
-        const manifestKey = `manifest:v12.3:${seg || 'default'}:${origin}`;
+        const manifestKey = `manifest:${ADDON_VERSION}:${seg || 'default'}:${origin}`;
         let manifest = cache.get(manifestKey);
         const cacheHit = Boolean(manifest);
         if (!manifest) {
@@ -5079,21 +5141,20 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         const resolved = path.resolve(publicDir, mappedFile);
         if (resolved.startsWith(publicDir + path.sep) && fs.existsSync(resolved)) {
           const ext = path.extname(resolved).toLowerCase();
-          const content = fs.readFileSync(resolved);
-          res.statusCode = 200;
-          res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-          res.setHeader('Content-Length', content.length);
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.end(content);
+          sendStaticAsset(res, {
+            contentType: MIME_TYPES[ext] || 'application/octet-stream',
+            data: fs.readFileSync(resolved),
+            cacheControl: 'public, max-age=3600',
+          });
           return;
         }
         const embedded = EMBEDDED_ASSETS[mappedFile];
         if (embedded) {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', embedded.mime);
-          res.setHeader('Content-Length', embedded.data.length);
-          res.setHeader('Cache-Control', 'public, max-age=3600');
-          res.end(embedded.data);
+          sendStaticAsset(res, {
+            contentType: embedded.mime,
+            data: embedded.data,
+            cacheControl: 'public, max-age=3600',
+          });
           return;
         }
       }

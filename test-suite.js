@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   buildManifest,
   validateManifest,
@@ -68,6 +71,12 @@ await test('buildManifest produces valid default Stremio v3 manifest', () => {
   const check = validateManifest(manifest);
   assert.equal(check.valid, true, check.errors.join(', '));
   assert.equal(manifest.id, 'community.bestplay.universal.el');
+  assert.equal(manifest.name, 'Plytherin');
+  assert.equal(manifest.version, '12.5.0');
+  assert.match(manifest.logo, /^https:\/\/bestplay\.example\.com\/(plytherin-logo\.(png|jpg|jpeg|webp|svg)|logo-256\.svg)$/);
+  assert.match(manifest.background, /^https:\/\/bestplay\.example\.com\/(plytherin-background\.(png|jpg|jpeg|webp|svg)|background-1920\.svg)$/);
+  assert.equal(manifest.logo.includes('/k/'), false);
+  assert.equal(manifest.background.includes('/k/'), false);
   assert.ok(manifest.catalogs.length >= 20, 'Expected at least 20 catalogs');
   assert.ok(manifest.resources.includes('catalog'));
   assert.ok(manifest.resources.includes('meta'));
@@ -961,7 +970,7 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
-    assert.equal(health.version, '12.4.1');
+    assert.equal(health.version, '12.5.0');
     assert.ok(health.playbackProfile === 'tv_safe' || health.playbackProfile === 'cinema_full');
     assert.ok(typeof health.maxStreamSizeGb === 'number' && health.maxStreamSizeGb > 0);
     assert.equal('debridApiKey' in health, false);
@@ -1003,10 +1012,115 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     const badParamRes = await fetch(`${baseUrl}/stream/invalidtype/tt1234567.json`);
     assert.equal(badParamRes.status, 400);
 
-    // 404 on unknown route
+    // 404 on unknown route & path traversal attempts
     const notFoundRes = await fetch(`${baseUrl}/does-not-exist`);
     assert.equal(notFoundRes.status, 404);
+
+    const rawHttpGet = (reqPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port: addr.port, path: reqPath, method: 'GET' }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+
+    assert.equal(await rawHttpGet('/public/../server.js'), 404);
+    assert.equal(await rawHttpGet('/public/%2e%2e/server.js'), 404);
   } finally {
+    await runtime.closeAll();
+  }
+});
+
+await test('Public Plytherin logo/background bypass ACCESS_TOKEN without token leakage and block path traversal', async () => {
+  const prevAccessToken = process.env.ACCESS_TOKEN;
+  const testToken = 'plytherin-unit-test-token';
+  process.env.ACCESS_TOKEN = testToken;
+
+  const repoRoot = path.dirname(fileURLToPath(import.meta.url));
+  const pubDir = path.join(repoRoot, 'public');
+  const pubExisted = fs.existsSync(pubDir);
+  const tempLogoPath = path.join(pubDir, 'plytherin-logo.png');
+  const tempBgPath = path.join(pubDir, 'plytherin-background.png');
+  const logoExisted = fs.existsSync(tempLogoPath);
+  const bgExisted = fs.existsSync(tempBgPath);
+  const png1x1 = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+
+  const port = await getFreePort();
+  const runtime = await startAddonServer({ ports: [port] });
+  try {
+    const addr = runtime.servers[0].address();
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // Unauthenticated manifest is blocked (403)
+    const unauthManifest = await fetch(`${baseUrl}/manifest.json`);
+    assert.equal(unauthManifest.status, 403);
+
+    // Authenticated manifest exposes Plytherin branding and token-free logo/background URLs
+    const authManifestRes = await fetch(`${baseUrl}/k/${testToken}/manifest.json`);
+    assert.equal(authManifestRes.status, 200);
+    const authManifest = await authManifestRes.json();
+    assert.equal(authManifest.name, 'Plytherin');
+    assert.equal(authManifest.version, '12.5.0');
+    assert.equal(authManifest.logo.includes(testToken), false);
+    assert.equal(authManifest.background.includes(testToken), false);
+
+    // Fallback SVG logo/background succeed without token when ACCESS_TOKEN is set
+    const logoUrl = new URL(authManifest.logo);
+    const publicLogoRes = await fetch(`${baseUrl}${logoUrl.pathname}`);
+    assert.equal(publicLogoRes.status, 200);
+    assert.match(publicLogoRes.headers.get('content-type') || '', /^image\//i);
+    assert.equal(publicLogoRes.headers.get('x-content-type-options'), 'nosniff');
+
+    const bgUrl = new URL(authManifest.background);
+    const publicBgRes = await fetch(`${baseUrl}${bgUrl.pathname}`);
+    assert.equal(publicBgRes.status, 200);
+    assert.match(publicBgRes.headers.get('content-type') || '', /^image\//i);
+    assert.equal(publicBgRes.headers.get('x-content-type-options'), 'nosniff');
+
+    // When public/plytherin-logo.png & public/plytherin-background.png exist, both routes & manifest use them
+    if (!pubExisted) fs.mkdirSync(pubDir, { recursive: true });
+    if (!logoExisted) fs.writeFileSync(tempLogoPath, png1x1);
+    if (!bgExisted) fs.writeFileSync(tempBgPath, png1x1);
+
+    const dynamicManifest = buildManifest(baseUrl);
+    assert.equal(dynamicManifest.logo, `${baseUrl}/plytherin-logo.png`);
+    assert.equal(dynamicManifest.background, `${baseUrl}/plytherin-background.png`);
+
+    for (const p of ['/plytherin-logo.png', '/public/plytherin-logo.png', '/plytherin-background.png', '/public/plytherin-background.png']) {
+      const res = await fetch(`${baseUrl}${p}`);
+      assert.equal(res.status, 200, `Expected 200 for ${p}`);
+      assert.equal(res.headers.get('content-type'), 'image/png');
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    }
+
+    // Path traversal attempts must be rejected (403/404)
+    const rawHttpGet = (reqPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port: addr.port, path: reqPath, method: 'GET' }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+
+    for (const badPath of ['/public/../server.js', '/public/%2e%2e/server.js', '/../server.js']) {
+      const code = await rawHttpGet(badPath);
+      assert.ok(code === 403 || code === 404, `Expected 403/404 for ${badPath}, got ${code}`);
+    }
+  } finally {
+    if (!logoExisted && fs.existsSync(tempLogoPath)) fs.unlinkSync(tempLogoPath);
+    if (!bgExisted && fs.existsSync(tempBgPath)) fs.unlinkSync(tempBgPath);
+    if (!pubExisted && fs.existsSync(pubDir) && fs.readdirSync(pubDir).length === 0) {
+      fs.rmdirSync(pubDir);
+    }
+    if (prevAccessToken === undefined) delete process.env.ACCESS_TOKEN;
+    else process.env.ACCESS_TOKEN = prevAccessToken;
     await runtime.closeAll();
   }
 });
