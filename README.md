@@ -1,3 +1,5 @@
+![Plytherin Banner](./public/plytherin-banner.jpg)
+
 # BestPlay Universal Stremio Addon
 
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0.0-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
