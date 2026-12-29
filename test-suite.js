@@ -13,6 +13,7 @@ import {
   parseSeasonEpisode,
   matchEpisodePattern,
   pickVideoFileIds,
+  buildStreamCacheKey,
 } from './server.js';
 import {
   normalizePlaybackProfile,
@@ -698,6 +699,7 @@ await test('matchEpisodePattern strictly validates SxxExx, ranges, and rejects w
     'Emily.in.Paris.S06E02.1080p.NF.WEB-DL.mkv',
     'emily.in.paris.s06e02.2160p.web-dl.mkv',
     'Emily.in.Paris.6x02.WEB-DL.mkv',
+    'Emily.in.Paris.06x02.WEB-DL.mkv',
     'Emily.in.Paris.S06.E02.HDR10.mkv',
     'Emily.in.Paris.S06E01E02.1080p.NF.WEB-DL.mkv',
     'Emily.in.Paris.S06E01-E02.1080p.NF.WEB-DL.mkv',
@@ -748,12 +750,14 @@ await test('filterAndRankStreams strictly enforces S06E02 fail-closed across #1 
     mkEp('wrong-e01-4k', 'Emily.in.Paris.S06E01.2160p.NF.WEB-DL.DV.Atmos-FLUX.mkv', 4.5),
     mkEp('bare-pack-4k', 'Emily.in.Paris.S06.2026.2160p.NF.WEB-DL.DDP5.1-FLUX.mkv', 25),
     mkEp('wide-range-pack', 'Emily.in.Paris.S06E01-E08.2160p.NF.WEB-DL.DDP5.1-FLUX.mkv', 30),
+    mkEp('inner-mismatch', 'Emily.in.Paris.S06.2026.2160p.NF.WEB-DL.mkv', 4.0, 'Emily.in.Paris.S06E02.2160p.NF.WEB-DL'),
+    mkEp('extras-file', 'Emily.in.Paris.S06E02.Extras.1080p.NF.WEB-DL.mkv', 1.2),
     mkEp('wrong-e03-eon', 'Emily.in.Paris.S06E03.1080p.NF.WEB-DL.DDP5.1-FLUX.mkv', 2.0),
     mkEp('right-e02-4k', 'Emily.in.Paris.S06E02.2160p.NF.WEB-DL.HDR10.TrueHD.Atmos-FLUX.mkv', 4.2),
     mkEp('right-e02-1080', 'Emily.in.Paris.S06E02.1080p.NF.WEB-DL.DDP5.1-FLUX.mkv', 1.9),
   ];
 
-  // Even under allowRelaxedFallback=true, wrong episodes and bare/wide-range season packs MUST be rejected!
+  // Even under allowRelaxedFallback=true, wrong episodes, extras, and bare/wide-range season packs MUST be rejected!
   const res = filterAndRankStreams(pool, {
     type: 'series',
     hasDebrid: true,
@@ -767,8 +771,10 @@ await test('filterAndRankStreams strictly enforces S06E02 fail-closed across #1 
   assert.equal(res.streams.length, 2, 'Only the two confirmed S06E02 streams may remain');
   assert.match(res.selectedMeta[0].displayFile, /S06E02/i);
   assert.match(res.selectedMeta[1].displayFile, /S06E02/i);
-  assert.ok(res.stats.rejectedReasons.wrong_episode_mismatch === 2);
-  assert.ok(res.stats.rejectedReasons.ambiguous_episode_unconfirmed === 2);
+  assert.match(res.streams[1].name, /EON Safe/);
+  assert.equal(res.stats.rejectedReasons.wrong_episode_mismatch, 2);
+  assert.equal(res.stats.rejectedReasons.ambiguous_episode_unconfirmed, 3);
+  assert.equal(res.stats.rejectedReasons.blocked_sample_or_extra, 1);
 });
 
 await test('pickVideoFileIds selects exact episode ignoring larger wrong episodes and fails closed when missing', () => {
@@ -782,11 +788,27 @@ await test('pickVideoFileIds selects exact episode ignoring larger wrong episode
   // Missing E09 must return [] (NEVER fall back to largest E01!)
   assert.deepEqual(pickVideoFileIds(files, { season: 6, episode: 9 }), []);
 
-  // parseSeasonEpisode isolation between E01 and E02
+  // parseSeasonEpisode + stream cache-key isolation between E01 and E02
   const ep1 = parseSeasonEpisode('tt8962124:6:1');
   const ep2 = parseSeasonEpisode('tt8962124:6:2');
   assert.notDeepEqual(ep1, ep2);
   assert.deepEqual(ep2, { season: 6, episode: 2 });
+
+  const keyEp1 = buildStreamCacheKey({
+    envConfig: { playbackProfile: 'tv_safe' },
+    parsedConfig: { debridProvider: 'realdebrid', maxRes: '4k', kidsOnly: false, maxSizeGb: 100, maxResults: 2 },
+    type: 'series',
+    cleanId: 'tt8962124:6:1',
+  });
+  const keyEp2 = buildStreamCacheKey({
+    envConfig: { playbackProfile: 'tv_safe' },
+    parsedConfig: { debridProvider: 'realdebrid', maxRes: '4k', kidsOnly: false, maxSizeGb: 100, maxResults: 2 },
+    type: 'series',
+    cleanId: 'tt8962124:6:2',
+  });
+  assert.notEqual(keyEp1, keyEp2);
+  assert.match(keyEp1, /series:tt8962124:6:1$/);
+  assert.match(keyEp2, /series:tt8962124:6:2$/);
 });
 
 // --- Unit Tests: Greek Multi-Encoding Decoding ---

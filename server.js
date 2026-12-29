@@ -2266,8 +2266,11 @@ function filterAndRankStreams(
       const hasInnerVideoFile = Boolean(filename) || /\.(mp4|mkv|m4v|webm|avi)(?:\b|$)/i.test(displayFile);
       const primaryTargetText = filename || displayFile;
       if (
-        /(?:^|[.\s_/-])(samples?|trailers?|teasers?|featurettes?|extras?|bonus)(?:\.[a-z0-9]{2,4})$/i.test(primaryTargetText) ||
-        /(?<![a-z0-9])(bonus[\s._-]*(?:features?|clips?|material)|extras?[\s._-]*(?:pack|clips?|reel|disc))(?![a-z0-9])/i.test(primaryTargetText)
+        /(?:^|\/)(?:extras?|bonus|samples?|trailers?|teasers?|featurettes?)\//i.test(primaryTargetText) ||
+        /(?:^|[.\s_-])(?:extras?|bonus|samples?|trailers?|teasers?|featurettes?)\.(?:mkv|mp4|m4v|webm|avi)$/i.test(primaryTargetText) ||
+        /(?<![a-z0-9])(?:extras|bonus(?:[\s._-]*(?:features?|clips?|material))?)(?=(?:[.\s_-]+(?:2160p|1080p|720p|4k|uhd|web|nf|dsnp|amzn|bluray|hdr|dv|x264|x265|hevc))|\.(?:mkv|mp4|m4v|webm|avi)$)/i.test(
+          primaryTargetText
+        )
       ) {
         recordReject('blocked_sample_or_extra');
         continue;
