@@ -7,6 +7,11 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import {
+  normalizePlaybackProfile,
+  parseReferenceQualityMeta,
+  scoreReferenceQuality,
+} from './quality-engine.js';
+import {
   decodeSubtitleBuffer,
   parseSubtitleCuesMs,
   formatCuesMsAsSrt,
@@ -131,8 +136,11 @@ function getConfig() {
   const tmdbApiKey = (process.env.TMDB_API_KEY || '').trim();
   const cacheTtlSeconds = Math.max(10, parseIntSetting(process.env.CACHE_TTL_SECONDS, 300));
   const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4000)));
+  const playbackProfile = normalizePlaybackProfile(process.env.PLAYBACK_PROFILE || 'tv_safe');
+  const defaultMaxSizeGb = playbackProfile === 'cinema_full' ? 120 : 100;
   const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
-  const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 40;
+  const maxStreamSizeGb =
+    Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : defaultMaxSizeGb;
   const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
 
   return {
@@ -149,6 +157,7 @@ function getConfig() {
     httpTimeoutMs,
     maxStreamSizeGb,
     maxStreamResults,
+    playbackProfile,
   };
 }
 
@@ -2017,6 +2026,8 @@ function filterAndRankStreams(
     allowMultiAudioFallback = false,
     allowRelaxedFallback = false,
     allowUncachedDebrid = false,
+    playbackProfile = 'tv_safe',
+    durationSec = 0,
   } = {}
 ) {
   if (!Array.isArray(rawStreams)) {
@@ -2179,21 +2190,21 @@ function filterAndRankStreams(
     const resolutionScore =
       type === 'movie'
         ? resolution === '4K'
-          ? 3600
+          ? 600
           : resolution === '1440p'
-            ? 2400
+            ? 450
             : resolution === '1080p'
-              ? 2100
+              ? 400
               : resolution === '720p'
-                ? 700
-                : 150
+                ? 100
+                : 0
         : resolution === '4K'
-          ? 2900
+          ? 550
           : resolution === '1080p'
-            ? 2400
+            ? 400
             : resolution === '720p'
-              ? 750
-              : 150;
+              ? 100
+              : 0;
 
     const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
     const av1Penalty = videoCodec === 'AV1' ? -350 : 0;
@@ -2213,17 +2224,25 @@ function filterAndRankStreams(
       GENERIC_DUB_OR_MULTI_PATTERN.test(displayFile) ||
       new Set(fileLangTokens.map((x) => x.toLowerCase())).size >= 2;
 
+    const qMeta = parseReferenceQualityMeta(inspectText, {
+      sizeGb,
+      durationSec,
+      type,
+      resolution,
+      isMicroCompressed,
+    });
+    const qScore = scoreReferenceQuality(qMeta, {
+      profile: playbackProfile,
+      isMicroCompressed,
+    });
+
     const score =
       (s.url ? 10000 : 0) +
       (isUncachedDebrid ? -1200 : 0) +
       (epMatch.exact ? 350 : 0) +
       resolutionScore +
-      audioInfo.score +
-      hdrInfo.score +
-      bitrateScore +
-      sourceQuality.score +
+      qScore.scoreDelta +
       av1Penalty +
-      (isPlatformWebDl ? 220 : 0) +
       (isGreekReleaseTag ? 180 : 0) +
       (filenameHasNative ? 950 : 0) +
       (isNativeMatch ? 450 : 0) +
@@ -2253,16 +2272,19 @@ function filterAndRankStreams(
     if (hdrInfo.label) metaLineParts.push(`🌈 ${hdrInfo.label}`);
     metaLineParts.push(`🔊 ${audioInfo.label}`);
     metaLineParts.push(`💾 ${formatSizeLabel(sizeGb)}`);
+    if (qScore.bitrateLabel) metaLineParts.push(qScore.bitrateLabel);
     if (seeders > 0) metaLineParts.push(`👤 ${seeders}`);
 
     const statusTag = allowUncachedDebrid
       ? `RD Cloud · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`
       : `Direct RD HTTPS · ${sourceQuality.label} · Original Audio · 🇬🇷 EL Subs`;
 
+    const badgeLine = qScore.warningBadges.length > 0 ? [qScore.warningBadges.join(' · ')] : [];
     const formattedTitle = [
       displayFile,
       metaLineParts.join(' · '),
       `⚙️ ${sourceLabel} · ${statusTag}`,
+      ...badgeLine,
       ...(isMultiAudioTrack ? ['🔊 Multi-Audio (Select Original Track)'] : []),
     ].join('\n');
 
@@ -2287,6 +2309,12 @@ function filterAndRankStreams(
         isEonSafe: audioInfo.isEonSafe,
         hdr: hdrInfo.label,
         sourceQuality: sourceQuality.label,
+        qualityProfile: qScore.profile,
+        estimatedMbps: qMeta.estimatedMbps,
+        sourceTier: qMeta.sourceTier,
+        warningBadges: qScore.warningBadges,
+        qualityDelta: qScore.scoreDelta,
+        totalScore: score,
         sizeGb,
         sizeLabel: formatSizeLabel(sizeGb),
         seeders,
@@ -3077,6 +3105,7 @@ async function handleStreamRequest({
     allowHardcodedSubFallback: false,
     allowMultiAudioFallback: false,
     allowRelaxedFallback: false,
+    playbackProfile: envConfig?.playbackProfile || 'tv_safe',
   });
 
   // Tier 2: Allow hardcoded subs OR multi-audio with Original track ONLY if Tier 1 had zero results
@@ -3091,6 +3120,7 @@ async function handleStreamRequest({
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
       allowRelaxedFallback: false,
+      playbackProfile: envConfig?.playbackProfile || 'tv_safe',
     });
   }
 
@@ -3106,6 +3136,7 @@ async function handleStreamRequest({
       allowHardcodedSubFallback: true,
       allowMultiAudioFallback: true,
       allowRelaxedFallback: true,
+      playbackProfile: envConfig?.playbackProfile || 'tv_safe',
     });
   }
 
@@ -3124,6 +3155,7 @@ async function handleStreamRequest({
       allowMultiAudioFallback: true,
       allowRelaxedFallback: true,
       allowUncachedDebrid: true,
+      playbackProfile: envConfig?.playbackProfile || 'tv_safe',
     });
     if (instantCloud.streams.length > 0) {
       filtered = instantCloud;
@@ -3169,6 +3201,7 @@ async function handleStreamRequest({
         allowMultiAudioFallback: false,
         allowRelaxedFallback: false,
         allowUncachedDebrid: true,
+        playbackProfile: envConfig?.playbackProfile || 'tv_safe',
       });
       if (rescueFiltered.streams.length === 0) {
         rescueFiltered = filterAndRankStreams(rescueRawStreams, {
@@ -3182,6 +3215,7 @@ async function handleStreamRequest({
           allowMultiAudioFallback: true,
           allowRelaxedFallback: true,
           allowUncachedDebrid: true,
+          playbackProfile: envConfig?.playbackProfile || 'tv_safe',
         });
       }
       if (rescueFiltered.streams.length > 0) {
@@ -3329,6 +3363,7 @@ async function handleStreamRequest({
       allowMultiAudioFallback: true,
       allowRelaxedFallback: false,
       allowUncachedDebrid: true,
+      playbackProfile: envConfig?.playbackProfile || 'tv_safe',
     });
     if (uncachedPool.streams.length > 0) {
       try {
@@ -4298,6 +4333,7 @@ export {
   validateManifest,
   createRequestHandler,
   startAddonServer,
+  getConfig,
 };
 
 // ---------------- HTTP Server ----------------
