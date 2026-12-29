@@ -136,10 +136,12 @@ function getConfig() {
   const tmdbApiKey = (process.env.TMDB_API_KEY || '').trim();
   const cacheTtlSeconds = Math.max(10, parseIntSetting(process.env.CACHE_TTL_SECONDS, 300));
   const httpTimeoutMs = Math.max(500, Math.min(6000, parseIntSetting(process.env.HTTP_TIMEOUT_MS, 4000)));
-  const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
-  const maxStreamSizeGb = Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : 40;
-  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
   const playbackProfile = normalizePlaybackProfile(process.env.PLAYBACK_PROFILE || 'tv_safe');
+  const defaultMaxSizeGb = playbackProfile === 'cinema_full' ? 120 : 100;
+  const parsedMaxSize = Number.parseFloat(String(process.env.MAX_STREAM_SIZE_GB || '').trim());
+  const maxStreamSizeGb =
+    Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : defaultMaxSizeGb;
+  const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
 
   return {
     port,
@@ -2188,21 +2190,21 @@ function filterAndRankStreams(
     const resolutionScore =
       type === 'movie'
         ? resolution === '4K'
-          ? 3600
+          ? 600
           : resolution === '1440p'
-            ? 2400
+            ? 450
             : resolution === '1080p'
-              ? 2100
+              ? 400
               : resolution === '720p'
-                ? 700
-                : 150
+                ? 100
+                : 0
         : resolution === '4K'
-          ? 2900
+          ? 550
           : resolution === '1080p'
-            ? 2400
+            ? 400
             : resolution === '720p'
-              ? 750
-              : 150;
+              ? 100
+              : 0;
 
     const bitrateScore = scoreBitrateQuality(sizeGb, type, resolution, isMicroCompressed);
     const av1Penalty = videoCodec === 'AV1' ? -350 : 0;
@@ -2311,6 +2313,8 @@ function filterAndRankStreams(
         estimatedMbps: qMeta.estimatedMbps,
         sourceTier: qMeta.sourceTier,
         warningBadges: qScore.warningBadges,
+        qualityDelta: qScore.scoreDelta,
+        totalScore: score,
         sizeGb,
         sizeLabel: formatSizeLabel(sizeGb),
         seeders,
@@ -4329,6 +4333,7 @@ export {
   validateManifest,
   createRequestHandler,
   startAddonServer,
+  getConfig,
 };
 
 // ---------------- HTTP Server ----------------

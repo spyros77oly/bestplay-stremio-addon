@@ -8,6 +8,7 @@ import {
   handleSyncedSubtitleRequest,
   fetchTextWithRedirects,
   startAddonServer,
+  getConfig,
 } from './server.js';
 import {
   normalizePlaybackProfile,
@@ -423,6 +424,65 @@ await test('Reference OLED Quality Engine: IMAX bonus does not rescue junk CAM/T
   const highBwScore = scoreReferenceQuality(highBwMeta, { profile: 'cinema_full' });
   assert.ok(highBwMeta.estimatedMbps >= 90);
   assert.ok(highBwScore.warningBadges.includes('⚡ >90 Mbps'));
+});
+
+await test('Reference OLED Quality Engine: 32 GB 1080p REMUX beats starved 6 GB 2160p x265 in full filterAndRankStreams under both profiles', () => {
+  const mkStream = (id, title, sizeGb) => ({
+    title: `${title}\n👤 60 💾 ${sizeGb} GB`,
+    url: `https://real-debrid.com/${id}.mkv`,
+    behaviorHints: { filename: title, videoSize: Math.round(sizeGb * 1024 ** 3) },
+  });
+  const inputs = [
+    mkStream('yts4k', 'Dune.Part.Two.2024.2160p.x265.10bit.AAC-YTS.mkv', 6),
+    mkStream('remux1080', 'Dune.Part.Two.2024.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-EPSiLON.mkv', 32),
+  ];
+  for (const profile of ['cinema_full', 'tv_safe']) {
+    const res = filterAndRankStreams(inputs, {
+      type: 'movie',
+      hasDebrid: true,
+      maxSizeGb: 100,
+      maxResults: 5,
+      playbackProfile: profile,
+      durationSec: 9960,
+    });
+    assert.equal(res.selectedMeta.length, 2);
+    assert.match(res.selectedMeta[0].displayFile, /1080p\.BluRay\.REMUX/i, `Expected 1080p REMUX > starved 4K YTS under ${profile}`);
+    assert.ok(res.selectedMeta[0].totalScore > res.selectedMeta[1].totalScore);
+  }
+});
+
+await test('Reference OLED Quality Engine: ambiguous DV.HDR Remux (no explicit P7/P8) parses conservatively without crash', () => {
+  const meta = parseReferenceQualityMeta(
+    'Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.HDR.TrueHD.Atmos.7.1-FraMeSToR.mkv',
+    { sizeGb: 74, durationSec: 9960, type: 'movie', resolution: '4K' },
+  );
+  assert.equal(meta.sourceTier, '4K_REMUX');
+  assert.equal(meta.hasDv, true);
+  assert.equal(meta.dvProfile, 'P7'); // Remux without HYBRID/P8 defaults conservatively to P7 warning in tv_safe
+  assert.equal(meta.hasHdr10Fallback, true);
+  const sCinema = scoreReferenceQuality(meta, { profile: 'cinema_full' });
+  const sTv = scoreReferenceQuality(meta, { profile: 'tv_safe' });
+  assert.ok(sCinema.scoreDelta > 3000);
+  assert.ok(sTv.warningBadges.includes('⚠ Lossless'));
+});
+
+await test('getConfig defaults maxStreamSizeGb to Remux-ready values and honors explicit env override', () => {
+  const prevMax = process.env.MAX_STREAM_SIZE_GB;
+  const prevProf = process.env.PLAYBACK_PROFILE;
+  try {
+    delete process.env.MAX_STREAM_SIZE_GB;
+    process.env.PLAYBACK_PROFILE = 'tv_safe';
+    assert.equal(getConfig().maxStreamSizeGb, 100);
+    process.env.PLAYBACK_PROFILE = 'cinema_full';
+    assert.equal(getConfig().maxStreamSizeGb, 120);
+    process.env.MAX_STREAM_SIZE_GB = '40';
+    assert.equal(getConfig().maxStreamSizeGb, 40);
+  } finally {
+    if (prevMax === undefined) delete process.env.MAX_STREAM_SIZE_GB;
+    else process.env.MAX_STREAM_SIZE_GB = prevMax;
+    if (prevProf === undefined) delete process.env.PLAYBACK_PROFILE;
+    else process.env.PLAYBACK_PROFILE = prevProf;
+  }
 });
 
 // --- Unit Tests: Greek Multi-Encoding Decoding ---
