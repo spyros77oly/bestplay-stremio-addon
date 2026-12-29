@@ -39,6 +39,8 @@ const MIME_TYPES = {
 const STATIC_ALIASES = {
   '/logo-256.svg': 'logo-256.svg',
   '/background-1920.svg': 'background-1920.svg',
+  '/plytherin-banner.jpg': 'plytherin-banner.jpg',
+  '/public/plytherin-banner.jpg': 'plytherin-banner.jpg',
   '/bestplay-config_Version10.html': 'bestplay-config_Version10.html',
   '/bestplay-config_Version10': 'bestplay-config_Version10.html',
   '/bestplay-config-v10.html': 'bestplay-config_Version10.html',
@@ -798,7 +800,7 @@ function buildManifest(originUrl = 'http://localhost:3000', profileOpts = {}) {
       ? `Ασφαλές Παιδικό Προφίλ (Μόνο Family & Animation, μπλοκαρισμένο 18+/Horror/Thriller), 100% Pure Real-Debrid HTTPS (Zero P2P) & Ελληνικοί Υπότιτλοι.`
       : `${qualitySummary} · 8 Pure Real-Debrid Indexers (Zero P2P) · EON TV Box Safe Backup · 22 Ζωντανοί Κατάλογοι IPTV Επιπέδου · 100% Αυθεντικός Ήχος & Ελληνικοί Υπότιτλοι.`,
     logo: `${cleanOrigin}/logo-256.svg`,
-    background: `${cleanOrigin}/background-1920.svg`,
+    background: `${cleanOrigin}/plytherin-banner.jpg`,
     types: ['movie', 'series', 'anime'],
     resources: ['catalog', 'meta', 'stream', 'subtitles'],
     idPrefixes: ['tt', 'kitsu', 'tmdb'],
@@ -4316,8 +4318,24 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         return;
       }
 
-      if (rawPathname === '/logo-256.svg' || rawPathname === '/background-1920.svg') {
+      if (
+        rawPathname === '/logo-256.svg' ||
+        rawPathname === '/background-1920.svg' ||
+        rawPathname === '/plytherin-banner.jpg' ||
+        rawPathname === '/public/plytherin-banner.jpg'
+      ) {
         const mappedImg = STATIC_ALIASES[rawPathname];
+        const resolvedImg = path.resolve(publicDir, mappedImg);
+        if (resolvedImg.startsWith(publicDir + path.sep) && fs.existsSync(resolvedImg)) {
+          const ext = path.extname(resolvedImg).toLowerCase();
+          const imgBuf = fs.readFileSync(resolvedImg);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+          res.setHeader('Content-Length', imgBuf.length);
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          res.end(imgBuf);
+          return;
+        }
         const embeddedImg = EMBEDDED_ASSETS[mappedImg];
         if (embeddedImg) {
           res.statusCode = 200;

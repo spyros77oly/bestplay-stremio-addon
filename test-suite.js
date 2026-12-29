@@ -104,6 +104,18 @@ await test('HTTP server starts on an ephemeral free port and serves core endpoin
     assert.equal(manifestRes.status, 200);
     const manifest = await manifestRes.json();
     assert.equal(validateManifest(manifest).valid, true);
+    assert.equal(manifest.background, `${baseUrl}/plytherin-banner.jpg`);
+
+    // /plytherin-banner.jpg & /public/plytherin-banner.jpg
+    const bannerRes = await fetch(`${baseUrl}/plytherin-banner.jpg`);
+    assert.equal(bannerRes.status, 200);
+    assert.match(bannerRes.headers.get('content-type') || '', /^image\/jpeg/i);
+    const bannerBuf = await bannerRes.arrayBuffer();
+    assert.ok(bannerBuf.byteLength > 1000, 'Expected non-empty JPEG banner');
+
+    const publicBannerRes = await fetch(`${baseUrl}/public/plytherin-banner.jpg`);
+    assert.equal(publicBannerRes.status, 200);
+    assert.match(publicBannerRes.headers.get('content-type') || '', /^image\/jpeg/i);
 
     // /api/addon-health
     const addonHealthRes = await fetch(`${baseUrl}/api/addon-health`);
