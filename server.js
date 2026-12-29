@@ -6,6 +6,12 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
+import {
+  isGreekLang,
+  computeReleaseMatchBonus,
+  rankSubtitlesGreekFirst,
+  cleanSubtitleText,
+} from './lib/subtitle-utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2257,6 +2263,7 @@ function filterAndRankStreams(
       ...(isMultiAudioTrack ? ['🔊 Multi-Audio (Select Original Track)'] : []),
     ].join('\n');
 
+    const defaultBingeGroup = `bestplay-${type}-${resolution.toLowerCase()}-${shortCodec.toLowerCase()}`;
     const normalized = {
       name: streamName,
       title: formattedTitle,
@@ -2265,6 +2272,7 @@ function filterAndRankStreams(
         ...(s.behaviorHints && typeof s.behaviorHints === 'object' ? s.behaviorHints : {}),
         notWebReady: true,
         filename: filename || displayFile,
+        bingeGroup: bingeGroup || defaultBingeGroup,
       },
     };
 
@@ -3388,7 +3396,7 @@ async function handleStreamRequest({
   return { parseProfileSegment, parseAddonConfigSegment, extractSizeGb, filterAndRankStreams, handleStreamRequest };
 })();
 
-const { handleSubtitlesRequest, handleTranslatedSubtitleRequest } = (() => {
+const { handleSubtitlesRequest, handleTranslatedSubtitleRequest, resolveSubtitleTimeoutBudget } = (() => {
 
 const VALID_TYPES = new Set(['movie', 'series']);
 const IMDB_ID_RE = /^tt\d+(?::\d+:\d+)?$/i;
@@ -3473,10 +3481,9 @@ function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
     sub.subtitleFileName || sub.movieReleaseName || sub.title || sub.label || sourceName;
   const fileMeta = cleanLabel(rawMeta);
   const lowerMeta = `${fileMeta} ${sub.id || ''}`.toLowerCase();
-  const subUrl = String(sub.url || '').trim();
 
   let tokenMatches = 0;
-  for (const tok of ctx.releaseTokens) {
+  for (const tok of ctx.releaseTokens || []) {
     if (lowerMeta.includes(tok)) tokenMatches++;
   }
 
@@ -3486,7 +3493,6 @@ function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
     ctx.videoGroup && (subGroup === ctx.videoGroup || lowerMeta.includes(ctx.videoGroup))
   );
   const isCutMatch = Boolean(ctx.videoCut && subCut && ctx.videoCut === subCut);
-  const isCutMismatch = Boolean(ctx.videoCut && subCut && ctx.videoCut !== subCut);
   const isHashMatch = Boolean(
     ctx.videoHash &&
       (sub.m === 'hash' ||
@@ -3495,25 +3501,18 @@ function scoreSubtitleCandidate(sub, sourceName, priorityBoost, ctx) {
   );
   const isBadRip = BAD_RIP_SUB_RE.test(lowerMeta);
   const isGoodRelease = GOOD_RELEASE_SUB_RE.test(lowerMeta);
-  const isUtf8Srt =
-    subUrl.includes('subencoding-stremio-utf8') || /\.(srt|vtt)(?:\?|$)/i.test(subUrl);
-  const isHearingImpaired = /\b(sdh|cc|hi|hearing[\s._-]*impaired)\b/i.test(lowerMeta);
   const isHumanTranslated = sub.ai_translated === false;
 
-  const score =
+  const releaseBonus = computeReleaseMatchBonus(sub, ctx);
+  const baseScore =
     priorityBoost +
-    (isHashMatch ? 260 : 0) +
-    (isGroupMatch ? 220 : 0) +
-    (isCutMatch ? 160 : isCutMismatch ? -80 : 0) +
-    tokenMatches * 45 +
     (isGoodRelease ? 75 : 0) +
-    (isHumanTranslated ? 40 : 0) +
-    (isUtf8Srt ? 30 : 0) -
-    (isHearingImpaired ? 60 : 0) -
+    (isHumanTranslated ? 40 : 0) -
     (isBadRip ? 500 : 0);
+  const score = baseScore + releaseBonus;
 
   const isExactSync = !isBadRip && (isHashMatch || isGroupMatch || isCutMatch || tokenMatches >= 2);
-  return { score, fileMeta, isExactSync, isBadRip };
+  return { score, baseScore, fileMeta, isExactSync, isBadRip };
 }
 
 function isTrustedSubtitleUrl(rawUrl) {
@@ -3594,7 +3593,13 @@ function normalizeSrtTime(rawTime) {
 }
 
 function parseSubtitleCues(rawContent) {
-  const text = String(rawContent || '')
+  let prepared = rawContent;
+  try {
+    prepared = cleanSubtitleText(String(rawContent || ''), { stripAds: true, stripHi: false });
+  } catch {
+    prepared = rawContent;
+  }
+  const text = String(prepared || '')
     .replace(/^\uFEFF/, '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n');
@@ -3904,6 +3909,13 @@ async function handleTranslatedSubtitleRequest({
  *    release-matched on-the-fly Greek translated tracks (`/api/subtitles/translate.srt`) whenever
  *    human Greek subtitles are missing (e.g. Fauda S03E01) or as synced backups.
  */
+function resolveSubtitleTimeoutBudget(httpTimeoutMs) {
+  const rawTimeout = Number(httpTimeoutMs);
+  return Number.isFinite(rawTimeout) && rawTimeout > 0
+    ? Math.max(500, Math.min(rawTimeout, 6000))
+    : 5000;
+}
+
 async function handleSubtitlesRequest({
   type,
   id,
@@ -3925,15 +3937,19 @@ async function handleSubtitlesRequest({
   const parsedExtra = typeof extra === 'string' ? parseExtraParams(extra) : extra || {};
   const videoFilename = String(parsedExtra.filename || '');
   const videoHash = String(parsedExtra.videoHash || '');
+  const rawVideoSize = Number(parsedExtra.videoSize);
+  const videoSize = Number.isFinite(rawVideoSize) && rawVideoSize > 0 ? rawVideoSize : 0;
   const ctx = {
     releaseTokens: tokenizeFilename(videoFilename),
     videoCut: detectReleaseCut(videoFilename),
     videoGroup: extractReleaseGroup(videoFilename),
+    videoFilename,
     videoHash,
+    videoSize,
   };
 
   const cleanOrigin = String(origin || '').replace(/\/+$/, '');
-  const cacheKey = `subtitles:v2:${cleanOrigin}:${type}:${cleanId}:${videoHash || ''}:${videoFilename || 'default'}`;
+  const cacheKey = `subtitles:v3:${cleanOrigin}:${type}:${cleanId}:${videoHash || ''}:${videoSize || ''}:${videoFilename || 'default'}`;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached) {
@@ -3945,7 +3961,7 @@ async function handleSubtitlesRequest({
     }
   }
 
-  const timeoutBudget = Math.max(4500, Math.min(Number(httpTimeoutMs) || 5000, 6000));
+  const timeoutBudget = resolveSubtitleTimeoutBudget(httpTimeoutMs);
   const encodedType = encodeURIComponent(type);
   const encodedId = encodeURIComponent(cleanId);
   const cleanExtraSegment = typeof extra === 'string' ? extra.replace(/^\/+|\/+$/g, '') : '';
@@ -3989,11 +4005,11 @@ async function handleSubtitlesRequest({
       const subUrl = String(sub.url).trim();
       if (!subUrl.startsWith('http://') && !subUrl.startsWith('https://')) continue;
 
-      if (GREEK_LANGS.has(lang)) {
+      if (isGreekLang(lang) || GREEK_LANGS.has(lang)) {
         if (seenUrls.has(subUrl)) continue;
         seenUrls.add(subUrl);
 
-        const { score, fileMeta, isExactSync } = scoreSubtitleCandidate(
+        const { score, baseScore, fileMeta, isExactSync } = scoreSubtitleCandidate(
           sub,
           sourceName,
           priorityBoost,
@@ -4005,6 +4021,8 @@ async function handleSubtitlesRequest({
 
         greekCandidates.push({
           score,
+          baseScore,
+          rawSub: sub,
           entry: {
             id: String(sub.id || `el-${greekCandidates.length + 1}`),
             url: subUrl,
@@ -4047,13 +4065,21 @@ async function handleSubtitlesRequest({
     collect(proEngResp?.subtitles, 'OpenSubtitles PRO EN', 100, true);
   }
 
-  greekCandidates.sort((a, b) => b.score - a.score);
   fallbackSourceCandidates.sort((a, b) => b.score - a.score);
 
+  const rankedHumanGreek = rankSubtitlesGreekFirst(
+    greekCandidates.map((item) => ({
+      ...item.rawSub,
+      score: item.baseScore,
+      _entry: item.entry,
+    })),
+    ctx
+  ).map((ranked) => ranked._entry);
+
   const finalSubtitles = [];
-  const maxHuman = greekCandidates.length > 0 ? 8 : 0;
-  for (const item of greekCandidates.slice(0, maxHuman)) {
-    finalSubtitles.push(item.entry);
+  const maxHuman = rankedHumanGreek.length > 0 ? 8 : 0;
+  for (const entry of rankedHumanGreek.slice(0, maxHuman)) {
+    finalSubtitles.push(entry);
   }
 
   // Always attach on-the-fly Auto-Translated Greek tracks:
@@ -4097,7 +4123,7 @@ async function handleSubtitlesRequest({
   };
 }
 
-  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest };
+  return { handleSubtitlesRequest, handleTranslatedSubtitleRequest, resolveSubtitleTimeoutBudget };
 })();
 
 export {
@@ -4105,6 +4131,7 @@ export {
   handleStreamRequest,
   handleSubtitlesRequest,
   handleTranslatedSubtitleRequest,
+  resolveSubtitleTimeoutBudget,
   handleCatalogRequest,
   handleMetaRequest,
   buildManifest,
@@ -4474,7 +4501,7 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
           try {
             const topFile = result.payload.streams[0]?.behaviorHints?.filename || '';
             const subExtra = topFile ? `filename=${encodeURIComponent(topFile)}` : '';
-            const subRes = await handleSubtitlesRequest({ type: check.type, id: check.id, extra: subExtra, origin: authOrigin, cache, cacheTtlMs, httpTimeoutMs: 2800 });
+            const subRes = await handleSubtitlesRequest({ type: check.type, id: check.id, extra: subExtra, origin: authOrigin, cache, cacheTtlMs, httpTimeoutMs: 1800 });
             const greekSubs = Array.isArray(subRes?.payload?.subtitles) ? subRes.payload.subtitles : [];
             if (greekSubs.length > 0) {
               result.payload = { ...result.payload, streams: result.payload.streams.map((st) => ({ ...st, subtitles: greekSubs.slice(0, 5) })) };

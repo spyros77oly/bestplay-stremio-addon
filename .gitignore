@@ -1,0 +1,9 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Dependencies & runtime artifacts
+node_modules/
+*.log
+.DS_Store
