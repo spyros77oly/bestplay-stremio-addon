@@ -17,6 +17,7 @@ import {
   matchEpisodePattern,
   pickVideoFileIds,
   buildStreamCacheKey,
+  verifySingleCandidate,
 } from './server.js';
 import {
   normalizePlaybackProfile,
@@ -818,6 +819,194 @@ await test('pickVideoFileIds selects exact episode ignoring larger wrong episode
   assert.notEqual(keyEp1, keyEp2);
   assert.match(keyEp1, /series:tt8962124:6:1$/);
   assert.match(keyEp2, /series:tt8962124:6:2$/);
+});
+
+await test('verifySingleCandidate() rejects wrong-episode/pack/sample CDN redirects while allowing S06E02 and opaque paths', async () => {
+  const targetEpisode = { season: 6, episode: 2 };
+  const mkCand = (id) => ({
+    name: 'BestPlay 4K UHD ⚡\n2160p · HDR10 · DD+',
+    title: 'Emily.in.Paris.S06E02.2160p.NF.WEB-DL.DDP5.1-FLUX.mkv\n💾 4.2 GB',
+    url: `https://torrentio.strem.fun/realdebrid/tok/${id}`,
+    behaviorHints: {
+      notWebReady: true,
+      filename: 'Emily.in.Paris.S06E02.2160p.NF.WEB-DL.DDP5.1-FLUX.mkv',
+      videoSize: 4500000000,
+    },
+  });
+
+  // 1) Redirect to S06E01 on Debrid CDN -> MUST reject
+  const badWrongEp = await verifySingleCandidate(mkCand('wrong-e01'), {}, {
+    targetEpisode,
+    isCloudRender: true,
+    probeRedirect: async () => ({
+      status: 302,
+      location: 'https://iad1.download.real-debrid.com/d/ABC123/Emily.in.Paris.S06E01.2160p.NF.WEB-DL.mkv',
+      contentDisposition: '',
+    }),
+  });
+  assert.equal(badWrongEp.hardDead, true);
+  assert.equal(badWrongEp.rejectReason, 'cdn_redirect_episode_mismatch');
+
+  // 2) Redirect to wide season pack range (S06E01-E08) -> MUST reject
+  const badPack = await verifySingleCandidate(mkCand('pack-range'), {}, {
+    targetEpisode,
+    isCloudRender: true,
+    probeRedirect: async () => ({
+      status: 302,
+      location: 'https://iad1.download.real-debrid.com/d/ABC123/Emily.in.Paris.S06E01-E08.2160p.NF.WEB-DL.mkv',
+      contentDisposition: '',
+    }),
+  });
+  assert.equal(badPack.hardDead, true);
+  assert.equal(badPack.rejectReason, 'cdn_redirect_episode_mismatch');
+
+  // 3) Redirect to sample/extra -> MUST reject
+  const badSample = await verifySingleCandidate(mkCand('sample-file'), {}, {
+    targetEpisode,
+    isCloudRender: true,
+    probeRedirect: async () => ({
+      status: 302,
+      location: 'https://iad1.download.real-debrid.com/d/ABC123/Emily.in.Paris.S06E02.Sample.mkv',
+      contentDisposition: '',
+    }),
+  });
+  assert.equal(badSample.hardDead, true);
+  assert.equal(badSample.rejectReason, 'cdn_redirect_sample_or_extra');
+
+  // 4) Redirect to matching S06E02 -> MUST allow and preserve behaviorHints
+  const goodExact = await verifySingleCandidate(mkCand('good-e02'), {}, {
+    targetEpisode,
+    isCloudRender: true,
+    probeRedirect: async () => ({
+      status: 302,
+      location: 'https://iad1.download.real-debrid.com/d/ABC123/Emily.in.Paris.S06E02.2160p.NF.WEB-DL.mkv',
+      contentDisposition: '',
+    }),
+  });
+  assert.ok(goodExact.stream);
+  assert.equal(
+    goodExact.stream.url,
+    'https://iad1.download.real-debrid.com/d/ABC123/Emily.in.Paris.S06E02.2160p.NF.WEB-DL.mkv',
+  );
+  assert.equal(goodExact.meta.cdnOpaquePath, false);
+
+  // 5) Redirect to opaque hashed CDN path -> MUST NOT falsely drop
+  const goodOpaque = await verifySingleCandidate(mkCand('opaque-cdn'), {}, {
+    targetEpisode,
+    isCloudRender: true,
+    probeRedirect: async () => ({
+      status: 302,
+      location: 'https://iad1.download.real-debrid.com/d/9F8A7B6C5D/a1b2c3d4e5f60718.mkv',
+      contentDisposition: '',
+    }),
+  });
+  assert.ok(goodOpaque.stream);
+  assert.equal(
+    goodOpaque.stream.url,
+    'https://iad1.download.real-debrid.com/d/9F8A7B6C5D/a1b2c3d4e5f60718.mkv',
+  );
+  assert.equal(goodOpaque.meta.cdnOpaquePath, true);
+});
+
+await test('filterAndRankStreams() keeps EON Safe slot #2 at healthy 4K DD+ when available, falls back to 1080p otherwise, and excludes DV P7 / VC-1', () => {
+  const mkMovie = (id, filename, sizeGb) => ({
+    title: `${filename}\n👤 80 💾 ${sizeGb} GB`,
+    url: `https://real-debrid.com/${id}.mkv`,
+    behaviorHints: { filename, videoSize: Math.round(sizeGb * 1024 ** 3) },
+  });
+
+  // Case A: Two distinct healthy 4K DD+ HEVC releases + a 1080p H.264 release -> slot #2 MUST stay 4K DD+ HEVC (no forced 1080p/H.264 downgrade)
+  const two4kPool = [
+    mkMovie('4k-1', 'Movie.2025.2160p.WEB-DL.DV.P8.HDR10.HEVC.DDP.Atmos-FLUX.mkv', 22),
+    mkMovie('4k-2', 'Movie.2025.2160p.WEB-DL.HDR10.HEVC.DDP5.1-NTb.mkv', 18),
+    mkMovie('1080-1', 'Movie.2025.1080p.WEB-DL.H264.DDP5.1-GRP.mkv', 8),
+  ];
+  const resTwo4k = filterAndRankStreams(two4kPool, {
+    type: 'movie',
+    hasDebrid: true,
+    maxSizeGb: 100,
+    maxResults: 2,
+    playbackProfile: 'tv_safe',
+  });
+  assert.equal(resTwo4k.streams.length, 2);
+  assert.match(resTwo4k.streams[1].name, /EON Safe/);
+  assert.equal(resTwo4k.selectedMeta[1].resolution, '4K');
+  assert.equal(resTwo4k.selectedMeta[1].videoCodec, 'H.265/HEVC');
+  assert.equal(resTwo4k.selectedMeta[1].isEonSafe, true);
+
+  // Case B: Slot #1 is DV P7 + TrueHD Remux, plus a starved 4K PSA and a healthy 1080p DD+ -> slot #2 skips starved 4K and DV P7/VC-1, picking healthy 1080p
+  const fallbackPool = [
+    mkMovie('remux-p7', 'Movie.2025.2160p.UHD.BluRay.REMUX.DV.P7.TrueHD.Atmos-FraMeSToR.mkv', 65),
+    mkMovie('4k-p7-ddp', 'Movie.2025.2160p.UHD.BluRay.REMUX.DV.P7.DDP5.1-GRP.mkv', 45),
+    mkMovie('1080-vc1', 'Movie.2025.1080p.BluRay.VC-1.DDP5.1-OLD.mkv', 18),
+    mkMovie('4k-starved', 'Movie.2025.2160p.WEB-DL.x265.PSA.DDP5.1.mkv', 3.5),
+    mkMovie('1080-healthy', 'Movie.2025.1080p.WEB-DL.H264.DDP5.1-NTb.mkv', 9),
+  ];
+  const resFallback = filterAndRankStreams(fallbackPool, {
+    type: 'movie',
+    hasDebrid: true,
+    maxSizeGb: 100,
+    maxResults: 2,
+    playbackProfile: 'cinema_full',
+  });
+  assert.equal(resFallback.streams.length, 2);
+  assert.match(resFallback.streams[1].name, /EON Safe/);
+  assert.equal(resFallback.selectedMeta[1].resolution, '1080p');
+  assert.equal(resFallback.selectedMeta[1].displayFile, 'Movie.2025.1080p.WEB-DL.H264.DDP5.1-NTb.mkv');
+  assert.equal(detectVideoCodec('Movie.2025.1080p.BluRay.VC-1.DDP5.1-OLD.mkv'), 'VC-1');
+});
+
+await test('behaviorHints.bingeGroup is deterministic and matches across S06E02 and S06E03 for the same quality tier', () => {
+  const mkEp = (filename, sizeGb, upstreamBinge) => ({
+    title: `${filename}\n👤 60 💾 ${sizeGb} GB`,
+    url: `https://real-debrid.com/${filename}`,
+    behaviorHints: {
+      filename,
+      videoSize: Math.round(sizeGb * 1024 ** 3),
+      bingeGroup: upstreamBinge,
+    },
+  });
+
+  const e02 = filterAndRankStreams(
+    [
+      mkEp('Emily.in.Paris.S06E02.2160p.NF.WEB-DL.DV.P8.HEVC.DDP.Atmos-FLUX.mkv', 4.4, 'torrentio|e02-hash-a'),
+      mkEp('Emily.in.Paris.S06E02.2160p.NF.WEB-DL.HDR10.HEVC.DDP5.1-NTb.mkv', 3.9, 'comet|e02-hash-b'),
+    ],
+    {
+      type: 'series',
+      hasDebrid: true,
+      maxSizeGb: 100,
+      maxResults: 2,
+      targetEpisode: { season: 6, episode: 2 },
+      playbackProfile: 'tv_safe',
+    },
+  );
+
+  const e03 = filterAndRankStreams(
+    [
+      mkEp('Emily.in.Paris.S06E03.2160p.NF.WEB-DL.DV.P8.HEVC.DDP.Atmos-CMRG.mkv', 4.1, 'meteor|e03-hash-x'),
+      mkEp('Emily.in.Paris.S06E03.2160p.NF.WEB-DL.HDR10.HEVC.DDP5.1-Kitsune.mkv', 3.7, 'sootio|e03-hash-y'),
+    ],
+    {
+      type: 'series',
+      hasDebrid: true,
+      maxSizeGb: 100,
+      maxResults: 2,
+      targetEpisode: { season: 6, episode: 3 },
+      playbackProfile: 'tv_safe',
+    },
+  );
+
+  assert.equal(e02.streams.length, 2);
+  assert.equal(e03.streams.length, 2);
+  assert.ok(e02.streams[0].behaviorHints.bingeGroup);
+  assert.ok(e02.streams[1].behaviorHints.bingeGroup);
+  assert.equal(e02.streams[0].behaviorHints.bingeGroup, e03.streams[0].behaviorHints.bingeGroup);
+  assert.equal(e02.streams[1].behaviorHints.bingeGroup, e03.streams[1].behaviorHints.bingeGroup);
+  assert.notEqual(e02.streams[0].behaviorHints.bingeGroup, e02.streams[1].behaviorHints.bingeGroup);
+  assert.equal(e02.streams[0].behaviorHints.notWebReady, true);
+  assert.equal(e02.streams[0].behaviorHints.filename, 'Emily.in.Paris.S06E02.2160p.NF.WEB-DL.DV.P8.HEVC.DDP.Atmos-FLUX.mkv');
+  assert.equal(e02.streams[0].behaviorHints.videoSize, Math.round(4.4 * 1024 ** 3));
 });
 
 // --- Unit Tests: Greek Multi-Encoding Decoding ---

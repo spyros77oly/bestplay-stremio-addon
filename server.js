@@ -440,6 +440,7 @@ function probeVideoNative(url, { signal, redirectsLeft = 5 }) {
         }
 
         const contentType = String(res.headers['content-type'] || '');
+        const contentDisposition = String(res.headers['content-disposition'] || '');
         const contentRange = String(res.headers['content-range'] || '');
         const crMatch = contentRange.match(/bytes\s+\d+-\d+\/(\d+)/i);
         const contentLength = Number.parseInt(String(res.headers['content-length'] || '0'), 10) || 0;
@@ -457,6 +458,7 @@ function probeVideoNative(url, { signal, redirectsLeft = 5 }) {
             status,
             effectiveUrl: url,
             contentType,
+            contentDisposition,
             contentRange,
             totalBytes,
             bytes: received,
@@ -488,8 +490,9 @@ function probeRedirectNative(url, { signal }) {
       (res) => {
         const status = res.statusCode || 0;
         const location = res.headers.location ? new URL(res.headers.location, parsed).toString() : '';
+        const contentDisposition = String(res.headers['content-disposition'] || '');
         res.destroy();
-        resolve({ status, location });
+        resolve({ status, location, contentDisposition });
       }
     );
     req.on('error', reject);
@@ -1436,6 +1439,9 @@ const {
   matchEpisodePattern,
   pickVideoFileIds,
   buildStreamCacheKey,
+  verifySingleCandidate,
+  verifyResolvedDebridEpisode,
+  buildSeriesBingeGroup,
   filterAndRankStreams,
   handleStreamRequest,
 } = (() => {
@@ -1995,6 +2001,7 @@ function detectVideoCodec(text) {
   const s = String(text || '');
   if (/(?<![a-z0-9])av1(?![a-z0-9])/i.test(s)) return 'AV1';
   if (/(?<![a-z0-9])vp9(?![a-z0-9])/i.test(s)) return 'VP9';
+  if (/(?<![a-z0-9])(vc-?1|wvc1)(?![a-z0-9])/i.test(s)) return 'VC-1';
   if (/(?<![a-z0-9])(x265|hevc|h\.?265)(?![a-z0-9])/i.test(s)) return 'H.265/HEVC';
   if (/(?<![a-z0-9])(x264|h\.?264|avc)(?![a-z0-9])/i.test(s)) return 'H.264/AVC';
   if (
@@ -2051,6 +2058,36 @@ function parseSeasonEpisode(id) {
   const m = String(id || '').match(/:(\d+):(\d+)$/);
   if (!m) return null;
   return { season: Number.parseInt(m[1], 10), episode: Number.parseInt(m[2], 10) };
+}
+
+function buildSeriesBingeGroup({
+  type,
+  playbackProfile = 'tv_safe',
+  resolution = '1080p',
+  videoCodec = 'H.264/AVC',
+  sourceTier = 'STANDARD',
+  isEonSafe = false,
+  isEonSlot = false,
+}) {
+  if (type !== 'series' && type !== 'anime') return '';
+  const profileSlug = normalizePlaybackProfile(playbackProfile) === 'cinema_full' ? 'cinema' : 'tv';
+  const resSlug = resolution === '4K' ? '4k' : String(resolution || '1080p').toLowerCase();
+  const codecSlug =
+    videoCodec === 'H.265/HEVC'
+      ? 'hevc'
+      : videoCodec === 'AV1'
+        ? 'av1'
+        : videoCodec === 'VC-1'
+          ? 'vc1'
+          : videoCodec === 'VP9'
+            ? 'vp9'
+            : 'h264';
+  if (isEonSlot) {
+    return `plytherin-${profileSlug}-eon-safe-${resSlug}-${codecSlug}`;
+  }
+  const tierPrefix = sourceTier === '4K_REMUX' || sourceTier === '1080P_REMUX' ? 'remux-' : '';
+  const safetySlug = isEonSafe ? 'safe' : 'lossless';
+  return `plytherin-${profileSlug}-${resSlug}-${tierPrefix}${codecSlug}-${safetySlug}`;
 }
 
 function matchEpisodePattern(text, se) {
@@ -2423,6 +2460,30 @@ function filterAndRankStreams(
       ...(isMultiAudioTrack ? ['🔊 Multi-Audio (Select Original Track)'] : []),
     ].join('\n');
 
+    const isEonVideoSafe = qMeta.dvProfile !== 'P7' && videoCodec !== 'VC-1';
+    const candidateEonSafe = audioInfo.isEonSafe && isEonVideoSafe;
+    const isStarved =
+      isMicroCompressed ||
+      qMeta.isFake8kOrAi ||
+      qMeta.isJunk ||
+      (resolution === '4K' &&
+        ((type === 'series' && sizeGb > 0 && sizeGb < 1.8) ||
+          (type !== 'series' && qMeta.bitrateTier === 'starved') ||
+          (qMeta.estimatedMbps > 0 && qMeta.estimatedMbps < 6))) ||
+      ((resolution === '1080p' || resolution === '1440p') &&
+        ((type === 'series' && sizeGb > 0 && sizeGb < 0.75) ||
+          (type !== 'series' && sizeGb > 0 && sizeGb < 2.2) ||
+          (qMeta.estimatedMbps > 0 && qMeta.estimatedMbps < 3.0)));
+    const bingeGroupId = buildSeriesBingeGroup({
+      type,
+      playbackProfile,
+      resolution,
+      videoCodec,
+      sourceTier: qMeta.sourceTier,
+      isEonSafe: candidateEonSafe,
+      isEonSlot: false,
+    });
+
     const normalized = {
       name: streamName,
       title: formattedTitle,
@@ -2431,6 +2492,7 @@ function filterAndRankStreams(
         ...(s.behaviorHints && typeof s.behaviorHints === 'object' ? s.behaviorHints : {}),
         notWebReady: true,
         filename: filename || displayFile,
+        ...(bingeGroupId ? { bingeGroup: bingeGroupId } : {}),
       },
     };
 
@@ -2441,7 +2503,8 @@ function filterAndRankStreams(
         videoCodec,
         audioCodec: audioInfo.label,
         isAtmos: audioInfo.isAtmos,
-        isEonSafe: audioInfo.isEonSafe,
+        isEonSafe: candidateEonSafe,
+        isStarved,
         hdr: hdrInfo.label,
         sourceQuality: sourceQuality.label,
         qualityProfile: qScore.profile,
@@ -2474,7 +2537,8 @@ function filterAndRankStreams(
   poolCandidates.sort((a, b) => b.score - a.score);
 
   // Smart diverse selection: when maxResults >= 2, ensure slot #2 is a guaranteed EON TV Box Safe backup
-  // (DD+ / AC3 / AAC audio — NO DTS:X / DTS-HD / TrueHD, distinct file from slot #1!)
+  // (DD+ / AC3 / AAC audio, no DV P7 / VC-1, distinct file from slot #1).
+  // Prefer a healthy distinct 4K EON-safe candidate before falling back to healthy 1080p.
   const normFile = (f) => String(f || '').replace(/^\[cloud\]\s*\/?/i, '').trim().toLowerCase();
   const limit = Math.max(1, maxResults);
   const selected = [];
@@ -2483,30 +2547,39 @@ function filterAndRankStreams(
     const primaryFile = normFile(poolCandidates[0].meta.displayFile);
 
     if (limit >= 2 && poolCandidates.length > 1) {
+      const eligibleEon = poolCandidates.filter(
+        (c, idx) =>
+          idx > 0 &&
+          (!targetEpisode || c.meta.epExact) &&
+          c.meta.isEonSafe &&
+          normFile(c.meta.displayFile) !== primaryFile
+      );
       const eonBackup =
-        poolCandidates.find(
-          (c, idx) =>
-            idx > 0 &&
-            (!targetEpisode || c.meta.epExact) &&
-            c.meta.isEonSafe &&
-            normFile(c.meta.displayFile) !== primaryFile &&
-            (!poolCandidates[0].meta.isEonSafe || c.meta.resolution !== poolCandidates[0].meta.resolution || c.meta.videoCodec === 'H.264/AVC')
-        ) ||
-        poolCandidates.find(
-          (c, idx) =>
-            idx > 0 &&
-            (!targetEpisode || c.meta.epExact) &&
-            c.meta.isEonSafe &&
-            normFile(c.meta.displayFile) !== primaryFile
-        );
+        eligibleEon.find((c) => (c.meta.resolution === '4K' || c.meta.resolution === '1440p') && !c.meta.isStarved) ||
+        eligibleEon.find((c) => c.meta.resolution === '1080p' && !c.meta.isStarved) ||
+        eligibleEon.find((c) => !c.meta.isStarved) ||
+        eligibleEon[0];
 
       if (eonBackup) {
         const badgeLine = String(eonBackup.stream.name || '').split('\n')[1] || `${eonBackup.meta.resolution} · Safe`;
+        const eonBingeGroup = buildSeriesBingeGroup({
+          type,
+          playbackProfile,
+          resolution: eonBackup.meta.resolution,
+          videoCodec: eonBackup.meta.videoCodec,
+          sourceTier: eonBackup.meta.sourceTier,
+          isEonSafe: true,
+          isEonSlot: true,
+        });
         selected.push({
           ...eonBackup,
           stream: {
             ...eonBackup.stream,
             name: `BestPlay EON Safe 🛡️\n${badgeLine}`,
+            behaviorHints: {
+              ...(eonBackup.stream.behaviorHints || {}),
+              ...(eonBingeGroup ? { bingeGroup: eonBingeGroup } : {}),
+            },
           },
         });
       }
@@ -3045,6 +3118,216 @@ function buildStreamCacheKey({ envConfig = {}, parsedConfig = {}, type = 'series
   return `stream:v24:${envConfig?.playbackProfile || 'tv_safe'}:${parsedConfig.debridProvider || 'realdebrid'}:${parsedConfig.maxRes || '4k'}:${parsedConfig.kidsOnly ? 'kids' : 'std'}:${parsedConfig.maxSizeGb || 100}:${parsedConfig.maxResults || 2}:${type}:${cleanId}`;
 }
 
+function decodeURIComponentSafe(value) {
+  const str = String(value || '');
+  try {
+    return decodeURIComponent(str);
+  } catch {
+    return str;
+  }
+}
+
+function extractContentDispositionFilename(contentDisposition) {
+  const cd = String(contentDisposition || '');
+  if (!cd) return '';
+  const extMatch = cd.match(/filename\*\s*=\s*(?:UTF-8'')?([^;\r\n]+)/i);
+  const plainMatch = !extMatch ? cd.match(/filename\s*=\s*"?([^";\r\n]+)"?/i) : null;
+  const rawCd = (extMatch?.[1] || plainMatch?.[1] || '').trim().replace(/^"|"$/g, '');
+  return rawCd ? decodeURIComponentSafe(rawCd) : '';
+}
+
+function isCdnSampleOrExtra(name, decodedPath = '') {
+  if (decodedPath && /(?:^|\/)(?:extras?|bonus|samples?|trailers?|teasers?|featurettes?)\//i.test(decodedPath)) {
+    return true;
+  }
+  if (!name) return false;
+  return (
+    /(?:^|[.\s_-])(?:extras?|bonus|samples?|trailers?|teasers?|featurettes?)\.(?:mkv|mp4|m4v|webm|avi)$/i.test(name) ||
+    /(?<![a-z0-9])(?:extras|bonus(?:[\s._-]*(?:features?|clips?|material))?|sample|trailer|teaser|featurette)(?=(?:[.\s_-]+(?:2160p|1080p|720p|4k|uhd|web|nf|dsnp|amzn|bluray|hdr|dv|x264|x265|hevc))|\.(?:mkv|mp4|m4v|webm|avi)$)/i.test(
+      name
+    )
+  );
+}
+
+function hasWideSeasonRangeOrPackToken(name) {
+  const norm = normalizeInternationalText(name);
+  const rangeRe = /(?<![a-z0-9])s(\d{1,2})[\s._-]*e(\d{1,3})(?:[\s._-]*e|-)(\d{1,3})(?![0-9])/gi;
+  let rm;
+  while ((rm = rangeRe.exec(norm)) !== null) {
+    const eStart = Number.parseInt(rm[2], 10);
+    const eEnd = Number.parseInt(rm[3], 10);
+    if (eEnd < eStart || Math.abs(eEnd - eStart) > 2) return true;
+  }
+  if (/(?<![a-z0-9])(?:season[\s._-]*\d{1,2}|s\d{1,2}[\s._-]*(?:complete|full|pack)|complete[\s._-]*season)(?![a-z0-9])/i.test(norm)) {
+    return true;
+  }
+  if (/(?<![a-z0-9])s\d{1,2}(?=[.\s_-]+(?:20\d{2}|19\d{2}|2160p|1080p|720p|4k|uhd|web|nf|amzn|dsnp|atvp|bluray|remux|complete|pack))/i.test(norm)) {
+    return true;
+  }
+  return false;
+}
+
+function verifyResolvedDebridEpisode(resolvedUrl, targetEpisode, { contentDisposition = '' } = {}) {
+  if (!targetEpisode) return { ok: true, opaque: false };
+
+  let decodedPath = '';
+  let decodedBase = '';
+  try {
+    const parsed = new URL(resolvedUrl);
+    decodedPath = decodeURIComponentSafe(parsed.pathname);
+    const rawBase = parsed.pathname.split('/').filter(Boolean).pop() || '';
+    decodedBase = decodeURIComponentSafe(rawBase);
+  } catch {
+    decodedPath = '';
+    decodedBase = '';
+  }
+
+  const cdFilename = extractContentDispositionFilename(contentDisposition);
+  const namesToCheck = [cdFilename, decodedBase].filter(Boolean);
+
+  if (isCdnSampleOrExtra(decodedBase, decodedPath) || (cdFilename && isCdnSampleOrExtra(cdFilename, ''))) {
+    return { ok: false, reason: 'cdn_redirect_sample_or_extra', opaque: false };
+  }
+
+  let sawExact = false;
+  for (const name of namesToCheck) {
+    const epCheck = matchEpisodePattern(name, targetEpisode);
+    if (epCheck.wrongEpisode) {
+      return { ok: false, reason: 'cdn_redirect_episode_mismatch', opaque: false };
+    }
+    if (!epCheck.exact && hasWideSeasonRangeOrPackToken(name)) {
+      return { ok: false, reason: 'cdn_redirect_episode_mismatch', opaque: false };
+    }
+    if (epCheck.exact) {
+      sawExact = true;
+    }
+  }
+
+  return { ok: true, opaque: !sawExact };
+}
+
+async function verifySingleCandidate(
+  candidate,
+  meta = {},
+  {
+    targetEpisode = null,
+    isCloudRender = Boolean(process.env.RENDER),
+    isDeepRescue = false,
+    timeoutMs = 4500,
+    probeRedirect = probeRedirectLocation,
+    probeVideo = probeVideoUrl,
+  } = {}
+) {
+  if (isCloudRender || isDeepRescue) {
+    const redir = await probeRedirect(candidate.url, { timeoutMs });
+    const loc = redir?.location || '';
+    const status = redir?.status || 0;
+
+    // Hard-reject HTTP 451 (Unavailable for Legal Reasons), 403, 404, 410, or any placeholder/error MP4 redirect!
+    const isLegalOrPlaceholder =
+      status === 451 ||
+      status === 403 ||
+      status === 404 ||
+      status === 410 ||
+      (loc && PLACEHOLDER_VIDEO_URL_PATTERN.test(loc));
+    if (isLegalOrPlaceholder) {
+      return { hardDead: true };
+    }
+
+    const isOkDirect = (status === 200 || status === 206) && STRICT_DEBRID_CDN_RE.test(candidate.url);
+    const redirectsToDebridCdn =
+      status >= 300 &&
+      status < 400 &&
+      STRICT_DEBRID_CDN_RE.test(loc) &&
+      !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
+
+    if (!redirectsToDebridCdn && !isOkDirect) {
+      return { hardDead: true };
+    }
+
+    const resolvedUrl = redirectsToDebridCdn ? loc : candidate.url;
+    const epVerify = verifyResolvedDebridEpisode(resolvedUrl, targetEpisode, {
+      contentDisposition: redir?.contentDisposition || '',
+    });
+    if (!epVerify.ok) {
+      console.warn(`[BestPlay] ${epVerify.reason}`);
+      return { hardDead: true, rejectReason: epVerify.reason };
+    }
+
+    return {
+      stream: {
+        ...candidate,
+        // Zero-Indexer Privacy Mode (Sweden Hardening): ONLY direct encrypted Debrid HTTPS CDN URLs ever reach Stremio!
+        url: resolvedUrl,
+        behaviorHints: {
+          ...(candidate.behaviorHints || {}),
+          notWebReady: true,
+        },
+      },
+      meta: {
+        ...meta,
+        verifiedRedirect: true,
+        directDebridCdn: true,
+        cdnOpaquePath: Boolean(epVerify.opaque),
+      },
+    };
+  }
+
+  const probe = await probeVideo(candidate.url, { timeoutMs });
+  if (
+    probe &&
+    (probe.status === 451 ||
+      probe.status === 403 ||
+      probe.status === 404 ||
+      probe.status === 410 ||
+      PLACEHOLDER_VIDEO_URL_PATTERN.test(String(probe.effectiveUrl || '')))
+  ) {
+    return { hardDead: true };
+  }
+  const isOkStatus = probe && (probe.status === 200 || probe.status === 206);
+  const isCleanUrl =
+    probe &&
+    STRICT_DEBRID_CDN_RE.test(probe.effectiveUrl) &&
+    !FORBIDDEN_LOCAL_URL_PATTERN.test(probe.effectiveUrl) &&
+    !PLACEHOLDER_VIDEO_URL_PATTERN.test(probe.effectiveUrl);
+  const isRealFileSize = probe && probe.totalBytes >= MIN_REAL_VIDEO_BYTES;
+
+  if (!isOkStatus || !isCleanUrl || !isRealFileSize) return { hardDead: true };
+
+  const epVerify = verifyResolvedDebridEpisode(probe.effectiveUrl, targetEpisode, {
+    contentDisposition: probe.contentDisposition || '',
+  });
+  if (!epVerify.ok) {
+    console.warn(`[BestPlay] ${epVerify.reason}`);
+    return { hardDead: true, rejectReason: epVerify.reason };
+  }
+
+  const verifiedSizeGb = +(probe.totalBytes / 1024 ** 3).toFixed(2);
+  const verifiedSizeLabel = formatSizeLabel(verifiedSizeGb);
+  const updatedTitle = candidate.title.replace(/💾\s*[^·\n]+/, `💾 ${verifiedSizeLabel} `);
+  return {
+    stream: {
+      ...candidate,
+      url: probe.effectiveUrl,
+      title: updatedTitle.replace(/\s+·/g, ' ·'),
+      behaviorHints: {
+        ...(candidate.behaviorHints || {}),
+        notWebReady: true,
+        videoSize: probe.totalBytes,
+      },
+    },
+    meta: {
+      ...meta,
+      sizeGb: verifiedSizeGb,
+      sizeLabel: verifiedSizeLabel,
+      verifiedHttpStatus: probe.status,
+      verifiedTotalBytes: probe.totalBytes,
+      verifiedContentType: probe.contentType,
+      cdnOpaquePath: Boolean(epVerify.opaque),
+    },
+  };
+}
+
 /**
  * Handles live Stremio stream requests: returns 1 single top zero-buffering RD+ stream
  * (4K UHD Dolby Atmos 12-35 GB for movies, 4K/1080p for series) in pure original language.
@@ -3411,96 +3694,16 @@ async function handleStreamRequest({
     const verifiedMeta = [];
     let hardRejectedCount = 0;
 
-    const verifySingleCandidate = async (candidate, meta) => {
-      if (isCloudRender || isDeepRescue) {
-        const redir = await probeRedirectLocation(candidate.url, { timeoutMs: probeTimeoutMs });
-        const loc = redir?.location || '';
-        const status = redir?.status || 0;
-
-        // Hard-reject HTTP 451 (Unavailable for Legal Reasons), 403, 404, 410, or any placeholder/error MP4 redirect!
-        const isLegalOrPlaceholder =
-          status === 451 ||
-          status === 403 ||
-          status === 404 ||
-          status === 410 ||
-          (loc && PLACEHOLDER_VIDEO_URL_PATTERN.test(loc));
-        if (isLegalOrPlaceholder) {
-          return { hardDead: true };
-        }
-
-        const isOkDirect = (status === 200 || status === 206) && STRICT_DEBRID_CDN_RE.test(candidate.url);
-        const redirectsToDebridCdn =
-          status >= 300 &&
-          status < 400 &&
-          STRICT_DEBRID_CDN_RE.test(loc) &&
-          !PLACEHOLDER_VIDEO_URL_PATTERN.test(loc);
-
-        if (!redirectsToDebridCdn && !isOkDirect) {
-          return { hardDead: true };
-        }
-        return {
-          stream: {
-            ...candidate,
-            // Zero-Indexer Privacy Mode (Sweden Hardening): ONLY direct encrypted Debrid HTTPS CDN URLs ever reach Stremio!
-            url: redirectsToDebridCdn ? loc : candidate.url,
-            behaviorHints: {
-              ...(candidate.behaviorHints || {}),
-              notWebReady: true,
-            },
-          },
-          meta: { ...meta, verifiedRedirect: true, directDebridCdn: true },
-        };
-      }
-
-      const probe = await probeVideoUrl(candidate.url, { timeoutMs: probeTimeoutMs });
-      if (
-        probe &&
-        (probe.status === 451 ||
-          probe.status === 403 ||
-          probe.status === 404 ||
-          probe.status === 410 ||
-          PLACEHOLDER_VIDEO_URL_PATTERN.test(String(probe.effectiveUrl || '')))
-      ) {
-        return { hardDead: true };
-      }
-      const isOkStatus = probe && (probe.status === 200 || probe.status === 206);
-      const isCleanUrl =
-        probe &&
-        STRICT_DEBRID_CDN_RE.test(probe.effectiveUrl) &&
-        !FORBIDDEN_LOCAL_URL_PATTERN.test(probe.effectiveUrl) &&
-        !PLACEHOLDER_VIDEO_URL_PATTERN.test(probe.effectiveUrl);
-      const isRealFileSize = probe && probe.totalBytes >= MIN_REAL_VIDEO_BYTES;
-
-      if (!isOkStatus || !isCleanUrl || !isRealFileSize) return { hardDead: true };
-
-      const verifiedSizeGb = +(probe.totalBytes / 1024 ** 3).toFixed(2);
-      const verifiedSizeLabel = formatSizeLabel(verifiedSizeGb);
-      const updatedTitle = candidate.title.replace(/💾\s*[^·\n]+/, `💾 ${verifiedSizeLabel} `);
-      return {
-        stream: {
-          ...candidate,
-          url: probe.effectiveUrl,
-          title: updatedTitle.replace(/\s+·/g, ' ·'),
-          behaviorHints: {
-            ...(candidate.behaviorHints || {}),
-            notWebReady: true,
-            videoSize: probe.totalBytes,
-          },
-        },
-        meta: {
-          ...meta,
-          sizeGb: verifiedSizeGb,
-          sizeLabel: verifiedSizeLabel,
-          verifiedHttpStatus: probe.status,
-          verifiedTotalBytes: probe.totalBytes,
-          verifiedContentType: probe.contentType,
-        },
-      };
-    };
-
     const batch = filtered.streams.slice(0, Math.min(filtered.streams.length, 6));
     const results = await Promise.all(
-      batch.map((cand, idx) => verifySingleCandidate(cand, filtered.selectedMeta[idx] || {}))
+      batch.map((cand, idx) =>
+        verifySingleCandidate(cand, filtered.selectedMeta[idx] || {}, {
+          targetEpisode,
+          isCloudRender,
+          isDeepRescue,
+          timeoutMs: probeTimeoutMs,
+        })
+      )
     );
 
     for (const res of results) {
@@ -3613,6 +3816,9 @@ async function handleStreamRequest({
     matchEpisodePattern,
     pickVideoFileIds,
     buildStreamCacheKey,
+    verifySingleCandidate,
+    verifyResolvedDebridEpisode,
+    buildSeriesBingeGroup,
     filterAndRankStreams,
     handleStreamRequest,
   };
@@ -4661,6 +4867,9 @@ export {
   matchEpisodePattern,
   pickVideoFileIds,
   buildStreamCacheKey,
+  verifySingleCandidate,
+  verifyResolvedDebridEpisode,
+  buildSeriesBingeGroup,
 };
 
 // ---------------- HTTP Server ----------------
