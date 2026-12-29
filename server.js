@@ -15,7 +15,9 @@ import {
   decodeSubtitleBuffer,
   parseSubtitleCuesMs,
   formatCuesMsAsSrt,
+  checkAndRepairTiming,
   applyOffsetAndFps,
+  alignCuesToReference,
   detectFpsFromText,
   scoreSubtitleCandidateSync,
   rankSubtitlesGreekFirstGlobal,
@@ -4020,6 +4022,7 @@ async function handleTranslatedSubtitleRequest({
  */
 async function handleSyncedSubtitleRequest({
   srcUrl,
+  refUrl = '',
   offsetMs = 0,
   sourceFps = 0,
   targetFps = 0,
@@ -4031,10 +4034,15 @@ async function handleSyncedSubtitleRequest({
     return { status: 400, srt: '', cacheHit: false, error: 'Untrusted subtitle source URL' };
   }
 
+  const cleanRefUrl = String(refUrl || '').trim();
+  if (cleanRefUrl && !isTrustedSubtitleUrl(cleanRefUrl)) {
+    return { status: 400, srt: '', cacheHit: false, error: 'Untrusted reference subtitle URL' };
+  }
+
   const safeOffset = Math.max(-600_000, Math.min(600_000, Math.round(Number(offsetMs) || 0)));
   const safeSrcFps = Number(sourceFps) || 0;
   const safeDstFps = Number(targetFps) || 0;
-  const cacheKey = `sub_sync:v1:${safeOffset}:${safeSrcFps}:${safeDstFps}:${cleanUrl}`;
+  const cacheKey = `sub_sync:v2:${safeOffset}:${safeSrcFps}:${safeDstFps}:${cleanUrl}:${cleanRefUrl}`;
 
   if (cache) {
     const cached = cache.get(cacheKey);
@@ -4046,31 +4054,103 @@ async function handleSyncedSubtitleRequest({
         report: cached.report,
         ratio: cached.ratio,
         offsetMs: cached.offsetMs,
+        alignStatus: cached.alignStatus || 'none',
+        alignConfidence: cached.alignConfidence ?? 0,
       };
     }
   }
 
   try {
-    const rawSub = await fetchText(cleanUrl, { timeoutMs: 10000 });
+    let refFetchErr = null;
+    const [rawSub, rawRef] = await Promise.all([
+      fetchText(cleanUrl, { timeoutMs: 10000 }),
+      cleanRefUrl
+        ? fetchText(cleanRefUrl, { timeoutMs: 10000 }).catch((err) => {
+            refFetchErr = err;
+            return null;
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (refFetchErr && refFetchErr.message === 'Untrusted redirect target URL') {
+      return {
+        status: 400,
+        srt: '',
+        cacheHit: false,
+        error: 'Untrusted subtitle redirect URL',
+      };
+    }
+
     const parsedCues = parseSubtitleCuesMs(rawSub);
     if (parsedCues.length === 0) {
       throw new Error('No subtitle cues found in upstream file');
     }
 
-    const { cues: syncedCues, report, ratio, offsetMs: appliedOffsetMs } = applyOffsetAndFps(
-      parsedCues,
-      {
+    let finalCues = parsedCues;
+    let report = { totalCues: parsedCues.length, repaired: 0 };
+    let ratio = 1;
+    let appliedOffsetMs = safeOffset;
+    let alignStatus = cleanRefUrl ? 'fallback' : 'none';
+    let alignConfidence = 0;
+
+    if (cleanRefUrl && typeof rawRef === 'string') {
+      const refCues = parseSubtitleCuesMs(rawRef);
+      const alignRes = alignCuesToReference(parsedCues, refCues);
+      alignConfidence = alignRes.confidence ?? 0;
+
+      if (alignRes.aligned && alignRes.changed && Array.isArray(alignRes.cues)) {
+        finalCues = alignRes.cues;
+        report = alignRes.report || report;
+        ratio = alignRes.fpsRatio;
+        appliedOffsetMs = alignRes.offsetMs;
+        alignStatus = 'aligned';
+      } else if (alignRes.aligned && !alignRes.changed) {
+        const rep = checkAndRepairTiming(parsedCues);
+        finalCues = rep.cues;
+        report = rep.report;
+        ratio = 1;
+        appliedOffsetMs = 0;
+        alignStatus = 'noop';
+      } else {
+        const rep = checkAndRepairTiming(parsedCues);
+        finalCues = rep.cues;
+        report = rep.report;
+        ratio = 1;
+        appliedOffsetMs = 0;
+        alignStatus = 'fallback';
+      }
+    } else if (cleanRefUrl) {
+      const rep = checkAndRepairTiming(parsedCues);
+      finalCues = rep.cues;
+      report = rep.report;
+      ratio = 1;
+      appliedOffsetMs = 0;
+      alignStatus = 'fallback';
+    } else {
+      const applied = applyOffsetAndFps(parsedCues, {
         offsetMs: safeOffset,
         sourceFps: safeSrcFps,
         targetFps: safeDstFps,
-      }
-    );
-    const srt = formatCuesMsAsSrt(syncedCues);
+      });
+      finalCues = applied.cues;
+      report = applied.report;
+      ratio = applied.ratio;
+      appliedOffsetMs = applied.offsetMs;
+    }
+
+    const srt = formatCuesMsAsSrt(finalCues);
 
     if (cache && srt.includes('-->')) {
       cache.set(
         cacheKey,
-        { srt, report, ratio, offsetMs: appliedOffsetMs },
+        {
+          srt,
+          report,
+          ratio,
+          offsetMs: appliedOffsetMs,
+          alignStatus,
+          alignConfidence,
+        },
         TRANSLATION_CACHE_TTL_MS
       );
     }
@@ -4082,6 +4162,8 @@ async function handleSyncedSubtitleRequest({
       report,
       ratio,
       offsetMs: appliedOffsetMs,
+      alignStatus,
+      alignConfidence,
     };
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : 'Subtitle sync failed';
@@ -4205,19 +4287,34 @@ async function handleSubtitlesRequest({
 
         const { score, fileMeta, isExactSync, isHashMatch, isSizeMatch } =
           scoreSubtitleCandidateSync(sub, sourceName, priorityBoost, ctx);
+        const isStrongMatch = Boolean(
+          isHashMatch ||
+            isSizeMatch ||
+            (ctx.videoGroup &&
+              String(sub.subtitleFileName || sub.movieReleaseName || sub.title || sub.label || '')
+                .toLowerCase()
+                .includes(ctx.videoGroup))
+        );
         const matchTag = isHashMatch
           ? 'Hash Match'
           : isSizeMatch
             ? 'Size Match'
-            : isExactSync
-              ? 'Exact Sync'
-              : '';
+            : isStrongMatch
+              ? 'Release Match'
+              : isExactSync
+                ? 'Exact Sync'
+                : '';
         const syncPrefix = matchTag
           ? `🇬🇷 Ελληνικά (${matchTag} · BestPlay)`
           : '🇬🇷 Ελληνικά (BestPlay)';
 
         greekCandidates.push({
           score,
+          isExactSync: isStrongMatch,
+          isStrongMatch,
+          fileMeta,
+          url: subUrl,
+          id: String(sub.id || `el-${greekCandidates.length + 1}`),
           entry: {
             id: String(sub.id || `el-${greekCandidates.length + 1}`),
             url: subUrl,
@@ -4230,11 +4327,19 @@ async function handleSubtitlesRequest({
         const mappedIso2 = SUB_LANG_TO_ISO2[lang] || 'auto';
         const isEuro = EUROPEAN_PRIORITY_ISO2.has(mappedIso2);
         const langBoost = isEng ? 650 : isEuro ? 350 : 0;
-        const { score, fileMeta, isExactSync } = scoreSubtitleCandidateSync(
+        const { score, fileMeta, isExactSync, isHashMatch, isSizeMatch } = scoreSubtitleCandidateSync(
           sub,
           sourceName,
           langBoost,
           ctx
+        );
+        const isStrongMatch = Boolean(
+          isHashMatch ||
+            isSizeMatch ||
+            (ctx.videoGroup &&
+              String(sub.subtitleFileName || sub.movieReleaseName || sub.title || sub.label || '')
+                .toLowerCase()
+                .includes(ctx.videoGroup))
         );
 
         if (/^[a-z]{2,3}$/i.test(lang)) {
@@ -4255,7 +4360,8 @@ async function handleSubtitlesRequest({
             url: subUrl,
             sourceLang: isEng ? 'en' : mappedIso2,
             fileMeta,
-            isExactSync,
+            isExactSync: isStrongMatch,
+            isStrongMatch,
             id: String(sub.id || `src-${fallbackSourceCandidates.length + 1}`),
           });
         }
@@ -4291,6 +4397,7 @@ async function handleSubtitlesRequest({
 
       translatedGreekCandidates.push({
         score: fb.score,
+        isExactSync: fb.isStrongMatch,
         entry: {
           id: `bestplay-tr-el-${fb.id}`,
           url: translateUrl,
@@ -4301,8 +4408,39 @@ async function handleSubtitlesRequest({
     }
   }
 
+  // If the best human Greek track is unmatched AND a strongly matched trusted foreign reference
+  // track exists, emit an Auto-Aligned Human Greek track pointing to /api/subtitles/sync.srt.
+  const alignedGreekCandidates = [];
+  if (cleanOrigin && greekCandidates.length > 0 && fallbackSourceCandidates.length > 0) {
+    const sortedGreek = [...greekCandidates].sort((a, b) => b.score - a.score);
+    const bestGreek = sortedGreek[0];
+    const bestRef = fallbackSourceCandidates.find(
+      (fb) => fb.isStrongMatch && isTrustedSubtitleUrl(fb.url)
+    );
+    if (
+      bestGreek &&
+      !bestGreek.isStrongMatch &&
+      isTrustedSubtitleUrl(bestGreek.url) &&
+      bestRef
+    ) {
+      const syncUrl = `${cleanOrigin}/api/subtitles/sync.srt?src=${encodeURIComponent(
+        bestGreek.url
+      )}&refUrl=${encodeURIComponent(bestRef.url)}`;
+      alignedGreekCandidates.push({
+        score: bestGreek.score + 500,
+        entry: {
+          id: `bestplay-align-el-${bestGreek.id}`,
+          url: syncUrl,
+          lang: 'ell',
+          label: `🇬🇷 Ελληνικά (Auto-Aligned · BestPlay) · ${bestGreek.fileMeta}`,
+        },
+      });
+    }
+  }
+
   const finalSubtitles = rankSubtitlesGreekFirstGlobal({
     greekCandidates,
+    alignedGreekCandidates,
     globalCandidates,
     translatedGreekCandidates,
     maxGreek: 6,
@@ -4744,12 +4882,15 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
       }
 
       if (/^(?:\/[^/]+)?\/api\/subtitles\/sync\.srt$/.test(pathname)) {
-        const srcUrl = parsedUrl.searchParams.get('src') || '';
+        const srcUrl =
+          parsedUrl.searchParams.get('src') || parsedUrl.searchParams.get('url') || '';
+        const refUrl = parsedUrl.searchParams.get('refUrl') || '';
         const offsetMs = Number(parsedUrl.searchParams.get('offsetMs') || 0) || 0;
         const sourceFps = Number(parsedUrl.searchParams.get('srcFps') || 0) || 0;
         const targetFps = Number(parsedUrl.searchParams.get('dstFps') || 0) || 0;
         const syncResult = await handleSyncedSubtitleRequest({
           srcUrl,
+          refUrl,
           offsetMs,
           sourceFps,
           targetFps,
@@ -4770,6 +4911,8 @@ function createRequestHandler({ listenPort, envConfig, cache }) {
         res.setHeader('X-Sync-Repaired', String(syncResult.report?.repaired ?? 0));
         res.setHeader('X-Sync-Offset-Ms', String(syncResult.offsetMs ?? 0));
         res.setHeader('X-Sync-Fps-Ratio', String(syncResult.ratio ?? 1));
+        res.setHeader('X-Sync-Align', String(syncResult.alignStatus || 'none'));
+        res.setHeader('X-Sync-Align-Confidence', String(syncResult.alignConfidence ?? 0));
         res.end(buf);
         return;
       }

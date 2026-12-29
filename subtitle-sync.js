@@ -470,12 +470,277 @@ export function scoreSubtitleCandidateSync(sub, sourceName, priorityBoost = 0, c
   };
 }
 
+const STANDARD_FPS_RATIOS = [
+  1,
+  25 / 23.976,
+  23.976 / 25,
+  25 / 24,
+  24 / 25,
+  24 / 23.976,
+  23.976 / 24,
+];
+
+function sampleCuesEvenly(cues, maxCount) {
+  if (cues.length <= maxCount) return cues;
+  const step = cues.length / maxCount;
+  const out = [];
+  for (let i = 0; i < maxCount; i++) {
+    out.push(cues[Math.floor(i * step)]);
+  }
+  return out;
+}
+
 /**
- * Ranks subtitle entries Greek-first, then translated Greek backups,
- * then diverse global language tracks (up to 2 per language), deduplicated by URL.
+ * Pure-JS cue-to-cue reference-track alignment via quantized delta histogram cross-correlation.
+ * Detects constant offset (ms) and standard FPS ratio drift, gated by strict confidence checks
+ * (match ratio, minimum matched cues, peak dominance, and three-thirds timeline coverage).
+ */
+export function alignCuesToReference(
+  sourceCues,
+  refCues,
+  {
+    maxWindowMs = 120_000,
+    binSizeMs = 200,
+    matchToleranceMs = 450,
+    minMatchRatio = 0.45,
+    minMatchedCues = 25,
+    minPeakDominance = 1.5,
+    noopOffsetThresholdMs = 250,
+    maxSampleCues = 5000,
+  } = {},
+) {
+  if (!Array.isArray(sourceCues) || !Array.isArray(refCues) || sourceCues.length < 20 || refCues.length < 20) {
+    return {
+      aligned: false,
+      changed: false,
+      reason: 'insufficient_cues',
+      confidence: 0,
+      offsetMs: 0,
+      fpsRatio: 1,
+    };
+  }
+
+  const countRatio = sourceCues.length / refCues.length;
+  if (countRatio < 0.4 || countRatio > 2.5) {
+    return {
+      aligned: false,
+      changed: false,
+      reason: 'cue_count_mismatch',
+      confidence: 0,
+      offsetMs: 0,
+      fpsRatio: 1,
+    };
+  }
+
+  const srcSorted = sampleCuesEvenly(
+    [...sourceCues].sort((a, b) => a.startMs - b.startMs),
+    maxSampleCues,
+  );
+  const refSorted = sampleCuesEvenly(
+    [...refCues].sort((a, b) => a.startMs - b.startMs),
+    maxSampleCues,
+  );
+
+  const srcStarts = srcSorted.map((c) => Number(c.startMs) || 0);
+  const refStarts = refSorted.map((c) => Number(c.startMs) || 0);
+  const minSrcStart = srcStarts[0];
+  const srcSpan = Math.max(1, srcStarts[srcStarts.length - 1] - minSrcStart);
+
+  let best = null;
+  const exclusionBins = Math.ceil(1000 / binSizeMs); // ±1000 ms
+
+  for (const ratio of STANDARD_FPS_RATIOS) {
+    const histogram = new Map();
+    const scaledSrc = srcStarts.map((s) => s * ratio);
+
+    // Two-pointer sliding window for O(N + M) expected delta collection
+    let rStart = 0;
+    for (let i = 0; i < scaledSrc.length; i++) {
+      const s = scaledSrc[i];
+      while (rStart < refStarts.length && refStarts[rStart] < s - maxWindowMs) {
+        rStart += 1;
+      }
+      for (let j = rStart; j < refStarts.length && refStarts[j] <= s + maxWindowMs; j++) {
+        const delta = refStarts[j] - s;
+        const bin = Math.round(delta / binSizeMs);
+        histogram.set(bin, (histogram.get(bin) || 0) + 1);
+      }
+    }
+
+    if (histogram.size === 0) continue;
+
+    // Neighbor-smoothed peak finding
+    let bestBin = 0;
+    let bestWeight = -1;
+    const smoothed = new Map();
+    for (const [bin, count] of histogram.entries()) {
+      const w = (histogram.get(bin - 1) || 0) * 0.5 + count + (histogram.get(bin + 1) || 0) * 0.5;
+      smoothed.set(bin, w);
+      if (w > bestWeight) {
+        bestWeight = w;
+        bestBin = bin;
+      }
+    }
+
+    // Best runner-up peak outside ±1000 ms
+    let runnerUpWeight = 0;
+    for (const [bin, w] of smoothed.entries()) {
+      if (Math.abs(bin - bestBin) > exclusionBins && w > runnerUpWeight) {
+        runnerUpWeight = w;
+      }
+    }
+
+    // Refine offset using median of inlier deltas within ±500 ms of winning bin center
+    const binCenter = bestBin * binSizeMs;
+    const inliers = [];
+    let rPtr = 0;
+    for (let i = 0; i < scaledSrc.length; i++) {
+      const target = scaledSrc[i] + binCenter;
+      while (rPtr < refStarts.length && refStarts[rPtr] < target - 500) {
+        rPtr += 1;
+      }
+      let closestDelta = null;
+      let closestDist = 501;
+      for (let j = rPtr; j < refStarts.length && refStarts[j] <= target + 500; j++) {
+        const d = refStarts[j] - scaledSrc[i];
+        const dist = Math.abs(d - binCenter);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestDelta = d;
+        }
+      }
+      if (closestDelta !== null) inliers.push(closestDelta);
+    }
+
+    let offsetMs = Math.round(binCenter);
+    if (inliers.length > 0) {
+      inliers.sort((a, b) => a - b);
+      const mid = Math.floor(inliers.length / 2);
+      offsetMs = Math.round(
+        inliers.length % 2 === 1 ? inliers[mid] : (inliers[mid - 1] + inliers[mid]) / 2,
+      );
+    }
+
+    // Compute match ratio and three-thirds timeline coverage
+    let matchedCount = 0;
+    const thirdsHit = [false, false, false];
+    let mPtr = 0;
+    for (let i = 0; i < scaledSrc.length; i++) {
+      const alignedStart = scaledSrc[i] + offsetMs;
+      while (mPtr < refStarts.length && refStarts[mPtr] < alignedStart - matchToleranceMs) {
+        mPtr += 1;
+      }
+      let hit = false;
+      for (let j = mPtr; j < refStarts.length && refStarts[j] <= alignedStart + matchToleranceMs; j++) {
+        if (Math.abs(refStarts[j] - alignedStart) <= matchToleranceMs) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        matchedCount += 1;
+        const pos = (srcStarts[i] - minSrcStart) / srcSpan;
+        if (pos < 1 / 3) thirdsHit[0] = true;
+        else if (pos < 2 / 3) thirdsHit[1] = true;
+        else thirdsHit[2] = true;
+      }
+    }
+
+    const matchRatio = matchedCount / scaledSrc.length;
+    const peakDominance = runnerUpWeight > 0 ? bestWeight / runnerUpWeight : Infinity;
+    const selectionScore = matchRatio + (ratio === 1 ? 0.03 : 0);
+
+    if (!best || selectionScore > best.selectionScore) {
+      best = {
+        ratio,
+        offsetMs,
+        matchRatio,
+        matchedCount,
+        peakDominance,
+        thirdsHit,
+        selectionScore,
+      };
+    }
+  }
+
+  if (!best) {
+    return {
+      aligned: false,
+      changed: false,
+      reason: 'no_correlation',
+      confidence: 0,
+      offsetMs: 0,
+      fpsRatio: 1,
+    };
+  }
+
+  const confidence = Number(best.matchRatio.toFixed(3));
+  const allThirdsCovered = best.thirdsHit[0] && best.thirdsHit[1] && best.thirdsHit[2];
+  const passed =
+    best.matchRatio >= minMatchRatio &&
+    best.matchedCount >= minMatchedCues &&
+    best.peakDominance >= minPeakDominance &&
+    allThirdsCovered;
+
+  if (!passed) {
+    return {
+      aligned: false,
+      changed: false,
+      reason: !allThirdsCovered
+        ? 'incomplete_timeline_coverage'
+        : best.peakDominance < minPeakDominance
+          ? 'ambiguous_peak'
+          : 'low_confidence',
+      confidence,
+      offsetMs: 0,
+      fpsRatio: 1,
+    };
+  }
+
+  if (best.ratio === 1 && Math.abs(best.offsetMs) <= noopOffsetThresholdMs) {
+    return {
+      aligned: true,
+      changed: false,
+      reason: 'already_aligned',
+      confidence,
+      offsetMs: 0,
+      fpsRatio: 1,
+      cues: sourceCues,
+    };
+  }
+
+  const clampedOffset = Math.max(-maxWindowMs, Math.min(maxWindowMs, Math.round(best.offsetMs)));
+  const transformed = sourceCues.map((cue) => ({
+    startMs: Math.round(Number(cue.startMs) * best.ratio + clampedOffset),
+    endMs: Math.round(Number(cue.endMs) * best.ratio + clampedOffset),
+    text: cue.text,
+  }));
+  const { cues: repairedCues, report } = checkAndRepairTiming(transformed);
+
+  return {
+    aligned: true,
+    changed: true,
+    reason: 'aligned',
+    confidence,
+    offsetMs: clampedOffset,
+    fpsRatio: Number(best.ratio.toFixed(6)),
+    cues: repairedCues,
+    report,
+  };
+}
+
+/**
+ * Ranks subtitle entries with match-aware Greek-first priority:
+ * 1) Exact-matched human Greek (direct upstream, zero proxy latency)
+ * 2) Auto-aligned human Greek (via /api/subtitles/sync.srt with refUrl)
+ * 3) Exact-matched auto-translated Greek backups
+ * 4) Unmatched human Greek (direct upstream backup)
+ * 5) Unmatched auto-translated Greek backups
+ * 6) Diverse global language tracks (up to 2 per language), deduplicated by URL.
  */
 export function rankSubtitlesGreekFirstGlobal({
   greekCandidates = [],
+  alignedGreekCandidates = [],
   globalCandidates = [],
   translatedGreekCandidates = [],
   maxGreek = 6,
@@ -493,27 +758,49 @@ export function rankSubtitlesGreekFirstGlobal({
     return true;
   };
 
-  // 1) Human Greek tracks first
-  const sortedGreek = [...greekCandidates].sort((a, b) => (b.score || 0) - (a.score || 0));
-  let greekAdded = 0;
-  for (const item of sortedGreek) {
-    if (greekAdded >= maxGreek || output.length >= maxTotal) break;
-    if (pushUnique(item.entry || item)) greekAdded += 1;
+  const sortByScore = (list) => [...list].sort((a, b) => (b.score || 0) - (a.score || 0));
+
+  const matchedGreek = sortByScore(greekCandidates.filter((c) => c?.isExactSync === true));
+  const unmatchedGreek = sortByScore(greekCandidates.filter((c) => c?.isExactSync !== true));
+  const sortedAligned = sortByScore(alignedGreekCandidates);
+  const matchedTranslated = sortByScore(translatedGreekCandidates.filter((c) => c?.isExactSync === true));
+  const unmatchedTranslated = sortByScore(translatedGreekCandidates.filter((c) => c?.isExactSync !== true));
+
+  let greekTotal = 0;
+  const pushGreekGroup = (group, groupCap = maxGreek) => {
+    let added = 0;
+    for (const item of group) {
+      if (added >= groupCap || greekTotal >= maxGreek || output.length >= maxTotal) break;
+      if (pushUnique(item.entry || item)) {
+        added += 1;
+        greekTotal += 1;
+      }
+    }
+    return added;
+  };
+
+  // 1) Matched human Greek tracks first (direct upstream)
+  const matchedGreekAdded = pushGreekGroup(matchedGreek, maxGreek);
+
+  // 2) Auto-aligned human Greek tracks (when unmatched human Greek was snapped to a matched ref)
+  const alignedAdded = pushGreekGroup(sortedAligned, 2);
+
+  // 3) Exact-matched auto-translated Greek backups (outrank unmatched human Greek!)
+  const matchedTransCap = matchedGreekAdded === 0 && alignedAdded === 0 ? 3 : 2;
+  const matchedTransAdded = pushGreekGroup(matchedTranslated, matchedTransCap);
+
+  // 4) Unmatched human Greek tracks (direct upstream backup)
+  const unmatchedGreekAdded = pushGreekGroup(unmatchedGreek, maxGreek);
+
+  // 5) Unmatched auto-translated Greek backups (only if slots remain)
+  const unmatchedTransCap =
+    matchedGreekAdded + alignedAdded + unmatchedGreekAdded === 0 ? 3 : 2;
+  if (matchedTransAdded < unmatchedTransCap) {
+    pushGreekGroup(unmatchedTranslated, unmatchedTransCap - matchedTransAdded);
   }
 
-  // 2) Translated Greek backups (up to 3 when 0 human Greek, else up to 2)
-  const maxTranslated = greekAdded === 0 ? 3 : 2;
-  const sortedTranslated = [...translatedGreekCandidates].sort(
-    (a, b) => (b.score || 0) - (a.score || 0),
-  );
-  let translatedAdded = 0;
-  for (const item of sortedTranslated) {
-    if (translatedAdded >= maxTranslated || output.length >= maxTotal) break;
-    if (pushUnique(item.entry || item)) translatedAdded += 1;
-  }
-
-  // 3) Global multi-language tracks (max 2 per language code for diversity)
-  const sortedGlobal = [...globalCandidates].sort((a, b) => (b.score || 0) - (a.score || 0));
+  // 6) Global multi-language tracks (max 2 per language code for diversity)
+  const sortedGlobal = sortByScore(globalCandidates);
   const perLangCounts = new Map();
   let globalAdded = 0;
   for (const item of sortedGlobal) {
