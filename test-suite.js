@@ -693,7 +693,7 @@ await test('rankSubtitlesGreekFirstGlobal enforces match-aware ordering', () => 
 await test('matchEpisodePattern strictly validates SxxExx, ranges, and rejects wrong episodes or bare packs', () => {
   const se = { season: 6, episode: 2 };
 
-  // Accepted exact formats & multi-episode ranges containing E02
+  // Accepted exact formats & multi-episode ranges (double/triple) containing E02
   for (const title of [
     'Emily.in.Paris.S06E02.1080p.NF.WEB-DL.mkv',
     'emily.in.paris.s06e02.2160p.web-dl.mkv',
@@ -701,10 +701,20 @@ await test('matchEpisodePattern strictly validates SxxExx, ranges, and rejects w
     'Emily.in.Paris.S06.E02.HDR10.mkv',
     'Emily.in.Paris.S06E01E02.1080p.NF.WEB-DL.mkv',
     'Emily.in.Paris.S06E01-E02.1080p.NF.WEB-DL.mkv',
+    'Emily.in.Paris.S06E02E03.1080p.mkv',
   ]) {
     const m = matchEpisodePattern(title, se);
     assert.equal(m.exact, true, `Expected exact match for ${title}`);
     assert.equal(m.wrongEpisode, false, `Expected not wrongEpisode for ${title}`);
+  }
+
+  // Wide season-pack ranges MUST return { exact: false, wrongEpisode: false } (dropped fail-closed)
+  for (const title of [
+    'Emily.in.Paris.S06E01-E08.2160p.NF.WEB-DL',
+    'Emily.in.Paris.S06E01-08.2160p.NF.WEB-DL',
+    'Emily.in.Paris.S06E08-E01.2160p.NF.WEB-DL',
+  ]) {
+    assert.deepEqual(matchEpisodePattern(title, se), { exact: false, wrongEpisode: false }, `Expected ambiguous for ${title}`);
   }
 
   // Rejected wrong episodes
@@ -737,12 +747,13 @@ await test('filterAndRankStreams strictly enforces S06E02 fail-closed across #1 
   const pool = [
     mkEp('wrong-e01-4k', 'Emily.in.Paris.S06E01.2160p.NF.WEB-DL.DV.Atmos-FLUX.mkv', 4.5),
     mkEp('bare-pack-4k', 'Emily.in.Paris.S06.2026.2160p.NF.WEB-DL.DDP5.1-FLUX.mkv', 25),
+    mkEp('wide-range-pack', 'Emily.in.Paris.S06E01-E08.2160p.NF.WEB-DL.DDP5.1-FLUX.mkv', 30),
     mkEp('wrong-e03-eon', 'Emily.in.Paris.S06E03.1080p.NF.WEB-DL.DDP5.1-FLUX.mkv', 2.0),
     mkEp('right-e02-4k', 'Emily.in.Paris.S06E02.2160p.NF.WEB-DL.HDR10.TrueHD.Atmos-FLUX.mkv', 4.2),
     mkEp('right-e02-1080', 'Emily.in.Paris.S06E02.1080p.NF.WEB-DL.DDP5.1-FLUX.mkv', 1.9),
   ];
 
-  // Even under allowRelaxedFallback=true, wrong episodes and bare season packs MUST be rejected!
+  // Even under allowRelaxedFallback=true, wrong episodes and bare/wide-range season packs MUST be rejected!
   const res = filterAndRankStreams(pool, {
     type: 'series',
     hasDebrid: true,
@@ -757,7 +768,7 @@ await test('filterAndRankStreams strictly enforces S06E02 fail-closed across #1 
   assert.match(res.selectedMeta[0].displayFile, /S06E02/i);
   assert.match(res.selectedMeta[1].displayFile, /S06E02/i);
   assert.ok(res.stats.rejectedReasons.wrong_episode_mismatch === 2);
-  assert.ok(res.stats.rejectedReasons.ambiguous_episode_unconfirmed === 1);
+  assert.ok(res.stats.rejectedReasons.ambiguous_episode_unconfirmed === 2);
 });
 
 await test('pickVideoFileIds selects exact episode ignoring larger wrong episodes and fails closed when missing', () => {
