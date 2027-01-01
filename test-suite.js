@@ -2,8 +2,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  SharedSettingsStore,
+  ArtworkProxyCache,
+  isTailscaleOrLoopbackIp,
+  isRequestAllowedByNetworkPolicy,
+  buildContentSecurityPolicy,
+  isAllowedArtworkUrl,
+} from './secure-hub.js';
 import {
   buildManifest,
   validateManifest,
@@ -1490,6 +1499,263 @@ await test('/debug/streams/series/tt8962124:6:2.json validates params and return
     if (prevAccessToken === undefined) delete process.env.ACCESS_TOKEN;
     else process.env.ACCESS_TOKEN = prevAccessToken;
     await runtime.closeAll();
+  }
+});
+
+// --- Unit & Integration Tests: Secure Mode, Artwork Proxy, Tailscale-Only, Shared Settings ---
+await test('isTailscaleOrLoopbackIp & isRequestAllowedByNetworkPolicy enforce Tailscale CGNAT/ULA and loopback', () => {
+  assert.equal(isTailscaleOrLoopbackIp('127.0.0.1'), true);
+  assert.equal(isTailscaleOrLoopbackIp('::1'), true);
+  assert.equal(isTailscaleOrLoopbackIp('100.64.0.1'), true);
+  assert.equal(isTailscaleOrLoopbackIp('100.127.255.254'), true);
+  assert.equal(isTailscaleOrLoopbackIp('::ffff:100.100.10.5'), true);
+  assert.equal(isTailscaleOrLoopbackIp('fd7a:115c:a1e0::1234'), true);
+
+  assert.equal(isTailscaleOrLoopbackIp('100.63.255.255'), false);
+  assert.equal(isTailscaleOrLoopbackIp('100.128.0.1'), false);
+  assert.equal(isTailscaleOrLoopbackIp('192.168.1.20'), false);
+  assert.equal(isTailscaleOrLoopbackIp('8.8.8.8'), false);
+  assert.equal(isTailscaleOrLoopbackIp(''), false);
+
+  // Spoofed X-Forwarded-For must be ignored when trustProxy=false
+  const spoofedReq = {
+    socket: { remoteAddress: '192.168.1.50' },
+    headers: { 'x-forwarded-for': '100.64.0.5' },
+  };
+  assert.equal(isRequestAllowedByNetworkPolicy(spoofedReq, { tailscaleOnly: true, trustProxy: false }).allowed, false);
+  // Even with trustProxy=true, non-loopback peer cannot spoof X-Forwarded-For
+  assert.equal(isRequestAllowedByNetworkPolicy(spoofedReq, { tailscaleOnly: true, trustProxy: true }).allowed, false);
+  // Loopback peer with Tailscale XFF is allowed
+  const tsReq = { socket: { remoteAddress: '100.80.1.2' }, headers: {} };
+  assert.equal(isRequestAllowedByNetworkPolicy(tsReq, { tailscaleOnly: true, trustProxy: false }).allowed, true);
+});
+
+await test('isAllowedArtworkUrl & buildContentSecurityPolicy enforce Secure Mode isolation', () => {
+  assert.equal(isAllowedArtworkUrl('https://images.metahub.space/poster/small/tt1234567/img').ok, true);
+  assert.equal(isAllowedArtworkUrl('https://image.tmdb.org/t/p/w500/abc.jpg').ok, true);
+  assert.equal(isAllowedArtworkUrl('http://images.metahub.space/poster/small/tt1/img').ok, false);
+  assert.equal(isAllowedArtworkUrl('https://127.0.0.1/secret.png').ok, false);
+  assert.equal(isAllowedArtworkUrl('https://169.254.169.254/latest/meta-data').ok, false);
+  assert.equal(isAllowedArtworkUrl('https://evil.example.com/tracker.png').ok, false);
+
+  const strictCsp = buildContentSecurityPolicy(true);
+  assert.ok(strictCsp.includes("img-src 'self' data: blob:"));
+  assert.ok(strictCsp.includes("connect-src 'self'"));
+  assert.equal(/\bhttps:/.test(strictCsp), false);
+});
+
+await test('SharedSettingsStore persists across restarts and rejects forbidden secret fields', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestplay-settings-'));
+  try {
+    const store1 = new SharedSettingsStore({ dataDir: tmpDir, defaultSecureMode: true });
+    assert.equal(store1.isSecureMode(), true);
+    const badRes = store1.applyUpdate({ real_debrid_api_key: 'LEAK', secureMode: false });
+    assert.equal(badRes.ok, false);
+
+    const profiles = store1.getSnapshot().profiles;
+    profiles[0].maxRes = '1080p';
+    profiles[0].maxSizeGb = 8;
+    const okRes = store1.applyUpdate({ secureMode: false, activeProfileId: 'p1', profiles });
+    assert.equal(okRes.ok, true);
+
+    const store2 = new SharedSettingsStore({ dataDir: tmpDir, defaultSecureMode: true });
+    assert.equal(store2.isSecureMode(), false);
+    assert.equal(store2.resolveProfile('p1').maxRes, '1080p');
+    assert.equal(store2.resolveProfile('p1').maxSizeGb, 8);
+    const diskJson = fs.readFileSync(path.join(tmpDir, 'settings.json'), 'utf8');
+    assert.equal(diskJson.includes('LEAK'), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+await test('ArtworkProxyCache rewrites meta/catalog artwork, signs URLs, caches to memory & disk, and blocks invalid signatures', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestplay-art-'));
+  let fetchCalls = 0;
+  const samplePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  try {
+    const proxy = new ArtworkProxyCache({
+      dataDir: tmpDir,
+      secret: 'test-art-secret',
+      fetchImageFn: async () => {
+        fetchCalls += 1;
+        return { status: 200, contentType: 'image/png', data: samplePng };
+      },
+    });
+
+    const rewrittenMeta = proxy.rewriteMetaPayload(
+      {
+        meta: {
+          id: 'tt16447750',
+          name: 'Maestro',
+          poster: 'https://images.metahub.space/poster/medium/tt16447750/img',
+          background: 'https://images.metahub.space/background/medium/tt16447750/img',
+          logo: 'https://evil.example.com/leak.png',
+          videos: [
+            { id: 'tt16447750:1:1', thumbnail: 'https://episodes.metahub.space/tt16447750/1/1/w780.jpg' },
+          ],
+        },
+      },
+      { authOrigin: 'http://100.64.0.2:3000/k/tok', secureMode: true },
+    );
+
+    assert.match(rewrittenMeta.meta.poster, /^http:\/\/100\.64\.0\.2:3000\/k\/tok\/api\/artwork\?/);
+    assert.match(rewrittenMeta.meta.background, /^http:\/\/100\.64\.0\.2:3000\/k\/tok\/api\/artwork\?/);
+    assert.equal(rewrittenMeta.meta.logo, undefined, 'Non-allowlisted artwork URL must be stripped in Secure Mode');
+    assert.match(rewrittenMeta.meta.videos[0].thumbnail, /^http:\/\/100\.64\.0\.2:3000\/k\/tok\/api\/artwork\?/);
+
+    const parsedPoster = new URL(rewrittenMeta.meta.poster);
+    const rawU = parsedPoster.searchParams.get('u');
+    const sig = parsedPoster.searchParams.get('sig');
+
+    // Invalid signature -> 403
+    const badSigRes = await proxy.resolveArtwork({ rawUrl: rawU, sig: 'bad-signature' });
+    assert.equal(badSigRes.status, 403);
+
+    // First valid resolve -> MISS (1 upstream fetch)
+    const missRes = await proxy.resolveArtwork({ rawUrl: rawU, sig });
+    assert.equal(missRes.status, 200);
+    assert.equal(missRes.cacheHit, false);
+    assert.equal(fetchCalls, 1);
+
+    // Second resolve -> memory HIT (still 1 upstream fetch)
+    const hitRes = await proxy.resolveArtwork({ rawUrl: rawU, sig });
+    assert.equal(hitRes.status, 200);
+    assert.equal(hitRes.cacheHit, true);
+    assert.equal(fetchCalls, 1);
+
+    // New proxy instance with same dataDir & secret -> disk HIT (still 1 upstream fetch)
+    const proxy2 = new ArtworkProxyCache({
+      dataDir: tmpDir,
+      secret: 'test-art-secret',
+      fetchImageFn: async () => {
+        fetchCalls += 1;
+        return { status: 200, contentType: 'image/png', data: samplePng };
+      },
+    });
+    const diskHitRes = await proxy2.resolveArtwork({ rawUrl: rawU, sig });
+    assert.equal(diskHitRes.status, 200);
+    assert.equal(diskHitRes.cacheHit, true);
+    assert.equal(fetchCalls, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+await test('End-to-end Secure Mode HTTP server: health, manifest, catalog, meta, stream, subtitles, artwork proxy & shared settings', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestplay-e2e-'));
+  const prevAccessToken = process.env.ACCESS_TOKEN;
+  const token = 'tailscale-e2e-token-123';
+  process.env.ACCESS_TOKEN = token;
+
+  const samplePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  let upstreamArtFetches = 0;
+
+  const port = await getFreePort();
+  const runtime = await startAddonServer({
+    ports: [port],
+    envConfig: {
+      accessToken: token,
+      debridApiKey: '',
+      dataDir: tmpDir,
+      secureMode: true,
+      tailscaleOnly: true,
+    },
+    artworkFetchFn: async () => {
+      upstreamArtFetches += 1;
+      return { status: 200, contentType: 'image/png', data: samplePng };
+    },
+  });
+
+  try {
+    const baseUrl = `http://127.0.0.1:${runtime.servers[0].address().port}`;
+    const authBase = `${baseUrl}/k/${token}`;
+
+    // Health check (accessible from loopback when tailscaleOnly=true)
+    const healthRes = await fetch(`${baseUrl}/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.secureMode, true);
+    assert.equal(health.tailscaleOnly, true);
+
+    const addonHealthRes = await fetch(`${authBase}/api/addon-health`);
+    assert.equal(addonHealthRes.status, 200);
+    const addonHealth = await addonHealthRes.json();
+    assert.equal(addonHealth.secureMode, true);
+    assert.equal(addonHealth.tailscaleOnly, true);
+    assert.equal(addonHealth.privateTokenLocked, true);
+    assert.equal(typeof addonHealth.artworkCache.entries, 'number');
+
+    // Named profile /profile/p4/manifest.json (Kids Safe)
+    const kidsManifestRes = await fetch(`${authBase}/profile/p4/manifest.json`);
+    assert.equal(kidsManifestRes.status, 200);
+    const kidsManifest = await kidsManifestRes.json();
+    assert.deepEqual(
+      kidsManifest.catalogs.map((c) => c.id),
+      ['bestplay_kids_movies', 'bestplay_kids_series'],
+    );
+
+    // Curated catalog in Secure Mode rewrites all posters & backgrounds to /api/artwork
+    const catRes = await fetch(`${authBase}/catalog/series/bestplay_euro_series.json`);
+    assert.equal(catRes.status, 200);
+    const catData = await catRes.json();
+    assert.ok(Array.isArray(catData.metas) && catData.metas.length > 0);
+    for (const m of catData.metas) {
+      assert.ok(m.poster.startsWith(`${authBase}/api/artwork?`), `Expected proxied poster, got ${m.poster}`);
+      assert.ok(m.background.startsWith(`${authBase}/api/artwork?`), `Expected proxied background, got ${m.background}`);
+      assert.equal(m.poster.includes('metahub.space') && !m.poster.includes('/api/artwork?'), false);
+    }
+
+    // Fetch proxied artwork twice -> MISS then HIT
+    const firstPosterUrl = catData.metas[0].poster;
+    const art1 = await fetch(firstPosterUrl);
+    assert.equal(art1.status, 200);
+    assert.equal(art1.headers.get('content-type'), 'image/png');
+    assert.equal(art1.headers.get('x-cache'), 'MISS');
+    assert.equal(art1.headers.get('x-content-type-options'), 'nosniff');
+
+    const art2 = await fetch(firstPosterUrl);
+    assert.equal(art2.status, 200);
+    assert.equal(art2.headers.get('x-cache'), 'HIT');
+    assert.equal(upstreamArtFetches, 1);
+
+    // Meta invalid route & fail-closed stream check
+    const badMetaRes = await fetch(`${authBase}/meta/movie/invalid-id.json`);
+    assert.equal(badMetaRes.status, 200);
+    assert.deepEqual(await badMetaRes.json(), { meta: null });
+
+    const failClosedStreamRes = await fetch(`${authBase}/stream/movie/tt1379182.json`);
+    assert.equal(failClosedStreamRes.status, 200);
+    assert.deepEqual(await failClosedStreamRes.json(), { streams: [] });
+
+    // Subtitles route validation
+    const subFallbackRes = await fetch(`${authBase}/subtitles/movie/nonimdb123.json`);
+    assert.equal(subFallbackRes.status, 200);
+    assert.deepEqual(await subFallbackRes.json(), { subtitles: [] });
+
+    // One setting everywhere: toggle secureMode=false via POST /api/settings -> catalog serves raw URLs
+    const settingsSnapshot = await (await fetch(`${authBase}/api/settings`)).json();
+    assert.equal(settingsSnapshot.secureMode, true);
+
+    const updateRes = await fetch(`${authBase}/api/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secureMode: false, activeProfileId: 'p1', profiles: settingsSnapshot.profiles }),
+    });
+    assert.equal(updateRes.status, 200);
+    const updated = await updateRes.json();
+    assert.equal(updated.secureMode, false);
+
+    const catUnsecureRes = await fetch(`${authBase}/catalog/series/bestplay_euro_series.json`);
+    assert.equal(catUnsecureRes.status, 200);
+    const catUnsecure = await catUnsecureRes.json();
+    assert.match(catUnsecure.metas[0].poster, /^https:\/\/images\.metahub\.space\//);
+  } finally {
+    if (prevAccessToken === undefined) delete process.env.ACCESS_TOKEN;
+    else process.env.ACCESS_TOKEN = prevAccessToken;
+    await runtime.closeAll();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
