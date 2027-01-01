@@ -22,6 +22,13 @@ import {
   scoreSubtitleCandidateSync,
   rankSubtitlesGreekFirstGlobal,
 } from './subtitle-sync.js';
+import {
+  SharedSettingsStore,
+  ArtworkProxyCache,
+  isRequestAllowedByNetworkPolicy,
+  buildContentSecurityPolicy,
+  parseExtraArtworkHosts,
+} from './secure-hub.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -61,7 +68,7 @@ const EMBEDDED_ASSETS = {
   },
   'bestplay-config_Version10.html': {
     mime: 'text/html; charset=utf-8',
-    data: Buffer.from("<!DOCTYPE html>\n<html lang=\"el\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>BestPlay Supporter Hub v12 — 6 Προφίλ · Kids Safe · RD Downloads · 4K Atmos</title>\n  <style>\n    :root {\n      --bg: #090a0f;\n      --surface: #12141e;\n      --card: #191c29;\n      --card-hover: #212638;\n      --border: #282d42;\n      --accent: #e50914;\n      --accent-hover: #f40612;\n      --accent-glow: rgba(229, 9, 20, 0.28);\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --green: #10b981;\n      --green-bg: rgba(16, 185, 129, 0.14);\n      --blue: #38bdf8;\n      --amber: #f59e0b;\n      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    }\n    [data-theme=\"oled\"] {\n      --bg: #000000; --surface: #0a0a0c; --card: #111116; --card-hover: #191922; --border: #22222d;\n      --accent: #ef4444; --accent-glow: rgba(239, 68, 68, 0.28);\n    }\n    [data-theme=\"midnight\"] {\n      --bg: #060b19; --surface: #0d162c; --card: #13203d; --card-hover: #1b2c52; --border: #243866;\n      --accent: #38bdf8; --accent-hover: #0ea5e9; --accent-glow: rgba(56, 189, 248, 0.28);\n    }\n    [data-theme=\"nordic\"] {\n      --bg: #0f1419; --surface: #161d24; --card: #1e2730; --card-hover: #27323e; --border: #313f4d;\n      --accent: #10b981; --accent-hover: #059669; --accent-glow: rgba(16, 185, 129, 0.25);\n    }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body {\n      background: var(--bg);\n      background-image: radial-gradient(circle at 90% 8%, var(--accent-glow), transparent 38%);\n      color: var(--text);\n      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n      min-height: 100vh;\n      padding: 24px 14px 48px;\n      line-height: 1.5;\n    }\n    .container { max-width: 1080px; margin: 0 auto; }\n    header {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 20px 24px;\n      margin-bottom: 18px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 14px;\n    }\n    header h1 { font-size: 1.5rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }\n    header p { color: var(--muted); font-size: 0.86rem; margin-top: 3px; }\n    .security-bar {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .sec-pill {\n      background: var(--green-bg); border: 1px solid rgba(16,185,129,0.4); color: var(--green);\n      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;\n      display: inline-flex; align-items: center; gap: 6px;\n    }\n    .sec-pill.blue { background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); color: var(--blue); }\n    .nav-tabs {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .nav-tab {\n      background: var(--surface); border: 1px solid var(--border); color: var(--muted);\n      padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 700; cursor: pointer;\n    }\n    .nav-tab.active {\n      background: var(--accent); border-color: var(--accent); color: #fff;\n      box-shadow: 0 4px 16px var(--accent-glow);\n    }\n    .panel { display: none; }\n    .panel.active { display: block; }\n    .card {\n      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;\n      padding: 20px; margin-bottom: 18px;\n    }\n    .card-title {\n      font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;\n      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;\n    }\n    .profiles-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 18px;\n    }\n    .prof-btn {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px;\n      padding: 12px; text-align: left; cursor: pointer; color: var(--text); transition: 0.15s;\n    }\n    .prof-btn:hover { background: var(--card-hover); }\n    .prof-btn.active { border-color: var(--accent); box-shadow: 0 0 18px var(--accent-glow); }\n    .prof-btn .p-top { font-weight: 800; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; }\n    .prof-btn .p-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }\n    .form-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;\n    }\n    label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }\n    input[type=\"text\"], select {\n      width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);\n      border-radius: 10px; color: var(--text); font-size: 0.9rem; outline: none;\n    }\n    input[type=\"text\"]:focus, select:focus { border-color: var(--accent); }\n    .toggle-box {\n      display: flex; align-items: center; gap: 10px; background: var(--card);\n      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; cursor: pointer;\n    }\n    .toggle-box input { width: 18px; height: 18px; accent-color: var(--accent); }\n    .cat-list { display: flex; flex-direction: column; gap: 8px; }\n    .cat-item {\n      display: flex; align-items: center; justify-content: space-between; gap: 10px;\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;\n    }\n    .cat-left { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }\n    .cat-left input { width: 17px; height: 17px; accent-color: var(--accent); }\n    .cat-actions { display: flex; gap: 6px; }\n    .mini-btn {\n      background: var(--surface); border: 1px solid var(--border); color: var(--text);\n      padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer;\n    }\n    .mini-btn:hover { background: var(--card-hover); }\n    .url-box {\n      background: #050608; border: 1px solid var(--border); border-radius: 10px;\n      padding: 12px; font-family: var(--font-mono); font-size: 0.78rem; color: #93c5fd;\n      word-break: break-all; margin: 10px 0 14px; user-select: all;\n    }\n    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }\n    .btn {\n      display: inline-flex; align-items: center; gap: 7px; padding: 11px 18px; border-radius: 10px;\n      font-size: 0.88rem; font-weight: 700; cursor: pointer; border: none; text-decoration: none;\n    }\n    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 4px 16px var(--accent-glow); }\n    .btn-app { background: #0284c7; color: #fff; }\n    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }\n    .btn-danger { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); padding: 6px 12px; font-size: 0.78rem; }\n    .dl-item {\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;\n      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;\n    }\n    .dl-name { font-weight: 700; font-size: 0.88rem; word-break: break-word; }\n    .dl-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }\n    .prog-bar { width: 140px; height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 4px; }\n    .prog-fill { height: 100%; background: var(--green); }\n    .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }\n    .theme-card {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px; padding: 14px;\n      cursor: pointer; text-align: left; color: var(--text);\n    }\n    .theme-card.active { border-color: var(--accent); }\n    .toast {\n      position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #fff;\n      padding: 12px 20px; border-radius: 10px; font-weight: 700; opacity: 0;\n      transform: translateY(30px); transition: 0.25s; pointer-events: none; z-index: 99;\n    }\n    .toast.show { opacity: 1; transform: translateY(0); }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <header>\n      <div>\n        <h1><span>🏆</span> BestPlay Supporter Hub v12</h1>\n        <p>6 Προφίλ · Kids Safe · Οργάνωση Καταλόγων · Real-Debrid Λήψεις · 4K Atmos · 100% Ελληνικοί Υπότιτλοι</p>\n      </div>\n      <div class=\"sec-pill\" id=\"rdLiveBadge\">⏳ Έλεγχος Real-Debrid...</div>\n    </header>\n\n    <div class=\"security-bar\">\n      <span class=\"sec-pill\">🔒 Ιδιωτικό Token Κλειδωμένο (403 σε αγνώστους)</span>\n      <span class=\"sec-pill\">🛡️ 100% Pure Real-Debrid HTTPS</span>\n      <span class=\"sec-pill\">🚫 0% P2P BitTorrent (Fail-Closed)</span>\n      <span class=\"sec-pill blue\">🇬🇷 Αυτόματοι Ελληνικοί Υπότιτλοι Παντού</span>\n    </div>\n\n    <div class=\"nav-tabs\">\n      <button class=\"nav-tab active\" onclick=\"showTab('profiles')\">👥 6 Προφίλ & Φίλτρα</button>\n      <button class=\"nav-tab\" onclick=\"showTab('catalogs')\">🗂️ Οργάνωση & Cinemeta</button>\n      <button class=\"nav-tab\" onclick=\"showTab('downloads')\">⬇️ Διαχείριση Λήψεων (RD)</button>\n      <button class=\"nav-tab\" onclick=\"showTab('appearance')\">🎨 Προσαρμογή Εμφάνισης</button>\n    </div>\n\n    <!-- TAB 1: 6 PROFILES + KIDS SAFE + STREAM FILTERING -->\n    <div id=\"tab-profiles\" class=\"panel active\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>👥 Επιλογή Προφίλ (Έως 6 ανεξάρτητα προφίλ)</span>\n          <button class=\"mini-btn\" onclick=\"resetProfiles()\">↺ Επαναφορά προεπιλογών</button>\n        </div>\n        <div class=\"profiles-grid\" id=\"profilesGrid\"></div>\n\n        <div class=\"form-grid\">\n          <div>\n            <label>Όνομα Προφίλ</label>\n            <input type=\"text\" id=\"profName\" oninput=\"saveActiveProfile()\" />\n          </div>\n          <div>\n            <label>🎛️ Φιλτράρισμα Ροών (Ποιότητα & Όριο GB)</label>\n            <select id=\"profQuality\" onchange=\"saveActiveProfile()\">\n              <option value=\"4k-40\">4K UHD + Dolby Vision/Atmos (≤ 40 GB · TV/Home Cinema)</option>\n              <option value=\"4k-25\">4K UHD Compact (≤ 25 GB · Γρήγορο Wi-Fi)</option>\n              <option value=\"1080p-8\">1080p Light (≤ 8 GB · Κινητό / Ταξίδι)</option>\n            </select>\n          </div>\n          <div>\n            <label>Αριθμός Streams ανά τίτλο</label>\n            <select id=\"profLimit\" onchange=\"saveActiveProfile()\">\n              <option value=\"1\">1 Μοναδικό Stream (Netflix Auto-Play)</option>\n              <option value=\"3\">3 Κορυφαία Streams [RD+]</option>\n            </select>\n          </div>\n          <div>\n            <label>🌍 Ρύθμιση Cinemeta / Περιοχή Προτεραιότητας</label>\n            <select id=\"profRegion\" onchange=\"applyRegionPreset()\">\n              <option value=\"all\">Όλες (4K Top + IMDb + Ευρωπαϊκές + Παιδικά)</option>\n              <option value=\"eu\">Ευρώπη & Τουρκία Πρώτα (Γαλλικά, Ισπανικά, Ιταλικά, Τουρκικά)</option>\n              <option value=\"us\">Διεθνείς / Hollywood 4K Atmos Πρώτα</option>\n              <option value=\"kids\">Μόνο Ασφαλή Παιδικά (Family & Animation)</option>\n            </select>\n          </div>\n        </div>\n\n        <label class=\"toggle-box\" style=\"margin-bottom:16px;\">\n          <input type=\"checkbox\" id=\"profKids\" onchange=\"saveActiveProfile()\" />\n          <span><strong>🧸 Ασφαλές Παιδικό Προφίλ (Kids Safe Mode):</strong> Εμφανίζει ΜΟΝΟ παιδικούς καταλόγους (Family/Animation) και μπλοκάρει Horror / Thriller / Crime / 18+ ακόμα και σε αναζήτηση!</span>\n        </label>\n\n        <div style=\"font-size:0.84rem; color:var(--muted); font-weight:700;\">\n          🔗 Ιδιωτικό Stremio URL για το προφίλ <strong id=\"activeProfTitle\" style=\"color:#fff;\"></strong> (Χωρίς RD Key μέσα στο URL!):\n        </div>\n        <div class=\"url-box\" id=\"profileManifestUrl\"></div>\n        <div class=\"btn-row\">\n          <a href=\"#\" id=\"btnInstallWeb\" target=\"_blank\" class=\"btn btn-primary\">🌐 1-Click Εγκατάσταση στο Stremio Web</a>\n          <a href=\"#\" id=\"btnInstallApp\" class=\"btn btn-app\">💻 Άνοιγμα σε Stremio App</a>\n          <button class=\"btn btn-ghost\" onclick=\"copyManifestUrl()\">📋 Αντιγραφή URL</button>\n        </div>\n      </div>\n    </div>\n\n    <!-- TAB 2: CATALOG ORGANIZER -->\n    <div id=\"tab-catalogs\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>🗂️ Οργάνωση Περιεχομένου (Σειρά & Εμφάνιση Καταλόγων για το ενεργό προφίλ)</span>\n          <span style=\"font-size:0.78rem; color:var(--muted);\">Ενεργοποίησε/απενεργοποίησε ή άλλαξε σειρά με ↑ ↓</span>\n        </div>\n        <div class=\"cat-list\" id=\"catalogList\"></div>\n      </div>\n    </div>\n\n    <!-- TAB 3: REAL-DEBRID DOWNLOAD MANAGER -->\n    <div id=\"tab-downloads\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>⬇️ Διαχείριση Λήψεων Real-Debrid Cloud (Offline HTTPS Downloads)</span>\n          <button class=\"mini-btn\" onclick=\"loadRdDownloads()\">🔄 Ανανέωση</button>\n        </div>\n        <p style=\"font-size:0.83rem; color:var(--muted); margin-bottom:14px;\">\n          Ό,τι παίζεις ή στέλνεις στο Real-Debrid εμφανίζεται εδώ για άμεσο, κρυπτογραφημένο HTTPS κατέβασμα (offline προβολή) χωρίς P2P!\n        </p>\n        <h4 style=\"font-size:0.9rem; margin-bottom:8px; color:var(--blue);\">📥 Έτοιμες Λήψεις (Direct HTTPS)</h4>\n        <div id=\"rdDownloadsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n        <h4 style=\"font-size:0.9rem; margin:18px 0 8px; color:var(--amber);\">☁️ Cloud Torrents / Πρόοδος Real-Debrid</h4>\n        <div id=\"rdTorrentsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n      </div>\n    </div>\n\n    <!-- TAB 4: APPEARANCE -->\n    <div id=\"tab-appearance\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\"><span>🎨 Προσαρμογή Εμφάνισης (Θέμα)</span></div>\n        <div class=\"theme-grid\">\n          <button class=\"theme-card\" id=\"th-default\" onclick=\"setTheme('default')\">\n            <strong>🔴 Netflix Crimson</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Κλασικό σκούρο cinema με κόκκινες λεπτομέρειες</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-oled\" onclick=\"setTheme('oled')\">\n            <strong>⚫ OLED Pure Black</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Απόλυτο μαύρο για OLED οθόνες & TV</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-midnight\" onclick=\"setTheme('midnight')\">\n            <strong>🔵 Midnight Ocean</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Βαθύ μπλε με cyan φωτισμό</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-nordic\" onclick=\"setTheme('nordic')\">\n            <strong>🟢 Nordic Minimal</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Ήρεμο σκανδιναβικό σκούρο με emerald accent</div>\n          </button>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"toast\" id=\"toast\"></div>\n\n  <script>\n    const ALL_CATALOGS = [\n      { id: 'bestplay_movies', label: '🎬 BestPlay · Top 4K Ταινίες' },\n      { id: 'bestplay_series', label: '📺 BestPlay · Top 4K Σειρές' },\n      { id: 'bestplay_imdb_movies', label: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες' },\n      { id: 'bestplay_imdb_series', label: '⭐ BestPlay · Κορυφαίες IMDb Σειρές' },\n      { id: 'bestplay_euro_series', label: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές' },\n      { id: 'bestplay_euro_movies', label: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος' },\n      { id: 'bestplay_kids_movies', label: '🧸 BestPlay Kids · Παιδικές Ταινίες' },\n      { id: 'bestplay_kids_series', label: '🧸 BestPlay Kids · Παιδικές Σειρές' },\n    ];\n\n    const DEFAULT_PROFILES = [\n      { id: 'p1', name: 'Κύριο (4K Atmos)', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'all', catalogs: ALL_CATALOGS.map(c => c.id), isDefault: true },\n      { id: 'p2', name: 'Ευρωπαϊκά & Τουρκικά', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'eu', catalogs: ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'] },\n      { id: 'p3', name: 'Σαλόνι TV (Zero-Buf)', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_imdb_movies','bestplay_euro_series'] },\n      { id: 'p4', name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: true, region: 'kids', catalogs: ['bestplay_kids_movies','bestplay_kids_series'] },\n      { id: 'p5', name: 'Κινητό / Ταξίδι', maxRes: '1080p', maxSizeGb: 8, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_euro_series'] },\n      { id: 'p6', name: 'Επισκέπτης', maxRes: '1080p', maxSizeGb: 15, limit: 1, kidsOnly: false, region: 'us', catalogs: ['bestplay_movies','bestplay_imdb_movies','bestplay_series'] },\n    ];\n\n    function getAuthBase() {\n      const origin = (window.location.origin && /^https?:/i.test(window.location.origin))\n        ? window.location.origin\n        : 'https://bestplay-stremio-addon-6wqo.onrender.com';\n      const m = String(window.location.pathname || '').match(/^\\/k\\/([^/]+)/);\n      return m ? origin + '/k/' + m[1] : origin;\n    }\n\n    let profiles = (() => {\n      try {\n        const saved = JSON.parse(localStorage.getItem('bestplay_v12_profiles') || 'null');\n        if (Array.isArray(saved) && saved.length === 6) return saved;\n      } catch {}\n      return JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n    })();\n    let activeIdx = 0;\n\n    function toast(msg) {\n      const el = document.getElementById('toast');\n      el.textContent = msg;\n      el.classList.add('show');\n      setTimeout(() => el.classList.remove('show'), 2400);\n    }\n\n    function encodeProfileSegment(p) {\n      if (p.id === 'p1' && !p.kidsOnly && p.maxRes === '4k' && p.maxSizeGb === 40 && p.limit === 1 && p.catalogs.join(',') === ALL_CATALOGS.map(c => c.id).join(',')) {\n        return '';\n      }\n      const payload = { id: p.id, n: p.name, k: p.kidsOnly ? 1 : 0, r: p.maxRes, s: p.maxSizeGb, l: p.limit, g: p.region, c: p.catalogs };\n      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))\n        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n      return 'p_' + b64;\n    }\n\n    function getProfileManifestUrl(p) {\n      const base = getAuthBase();\n      const seg = encodeProfileSegment(p);\n      return seg ? `${base}/${seg}/manifest.json` : `${base}/manifest.json`;\n    }\n\n    function showTab(name) {\n      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));\n      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));\n      document.getElementById('tab-' + name).classList.add('active');\n      const idx = { profiles: 0, catalogs: 1, downloads: 2, appearance: 3 }[name] || 0;\n      document.querySelectorAll('.nav-tab')[idx].classList.add('active');\n      if (name === 'downloads') loadRdDownloads();\n    }\n\n    function renderProfiles() {\n      const grid = document.getElementById('profilesGrid');\n      grid.innerHTML = '';\n      profiles.forEach((p, idx) => {\n        const btn = document.createElement('button');\n        btn.className = 'prof-btn' + (idx === activeIdx ? ' active' : '');\n        btn.onclick = () => { activeIdx = idx; renderAll(); };\n        btn.innerHTML = `<div class=\"p-top\"><span>${idx + 1}. ${p.name}</span><span>${p.kidsOnly ? '🧸' : p.maxRes === '4k' ? '4K' : 'HD'}</span></div>\n          <div class=\"p-sub\">${p.kidsOnly ? 'Kids Safe Only' : `${p.maxRes.toUpperCase()} ≤${p.maxSizeGb}GB · ${p.limit} Stream`}</div>`;\n        grid.appendChild(btn);\n      });\n    }\n\n    function renderProfileForm() {\n      const p = profiles[activeIdx];\n      document.getElementById('profName').value = p.name;\n      const qKey = p.maxRes === '1080p' ? '1080p-8' : (p.maxSizeGb <= 25 ? '4k-25' : '4k-40');\n      document.getElementById('profQuality').value = qKey;\n      document.getElementById('profLimit').value = String(p.limit || 1);\n      document.getElementById('profRegion').value = p.kidsOnly ? 'kids' : (p.region || 'all');\n      document.getElementById('profKids').checked = Boolean(p.kidsOnly);\n      document.getElementById('activeProfTitle').textContent = p.name;\n\n      const url = getProfileManifestUrl(p);\n      document.getElementById('profileManifestUrl').textContent = url;\n      document.getElementById('btnInstallWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(url);\n      document.getElementById('btnInstallApp').href = url.replace(/^https?:\\/\\//i, 'stremio://');\n    }\n\n    function renderCatalogOrganizer() {\n      const p = profiles[activeIdx];\n      const list = document.getElementById('catalogList');\n      list.innerHTML = '';\n      const activeIds = p.kidsOnly ? ['bestplay_kids_movies', 'bestplay_kids_series'] : p.catalogs;\n      const ordered = [...activeIds, ...ALL_CATALOGS.map(c => c.id).filter(id => !activeIds.includes(id))];\n      ordered.forEach((id) => {\n        const meta = ALL_CATALOGS.find(c => c.id === id);\n        if (!meta) return;\n        const enabled = activeIds.includes(id);\n        const disabledForKids = p.kidsOnly && !id.includes('kids');\n        const row = document.createElement('div');\n        row.className = 'cat-item';\n        row.style.opacity = disabledForKids ? '0.45' : '1';\n        row.innerHTML = `\n          <label class=\"cat-left\">\n            <input type=\"checkbox\" ${enabled ? 'checked' : ''} ${disabledForKids ? 'disabled' : ''} onchange=\"toggleCatalog('${id}', this.checked)\" />\n            <span>${meta.label}</span>\n          </label>\n          <div class=\"cat-actions\">\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', -1)\">↑</button>\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', 1)\">↓</button>\n          </div>`;\n        list.appendChild(row);\n      });\n    }\n\n    function persist() {\n      localStorage.setItem('bestplay_v12_profiles', JSON.stringify(profiles));\n    }\n\n    function saveActiveProfile() {\n      const p = profiles[activeIdx];\n      p.name = document.getElementById('profName').value.trim() || ('Προφίλ ' + (activeIdx + 1));\n      const q = document.getElementById('profQuality').value;\n      if (q === '1080p-8') { p.maxRes = '1080p'; p.maxSizeGb = 8; }\n      else if (q === '4k-25') { p.maxRes = '4k'; p.maxSizeGb = 25; }\n      else { p.maxRes = '4k'; p.maxSizeGb = 40; }\n      p.limit = Number(document.getElementById('profLimit').value) || 1;\n      p.kidsOnly = document.getElementById('profKids').checked;\n      if (p.kidsOnly) {\n        p.region = 'kids';\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      }\n      persist();\n      renderAll();\n    }\n\n    function applyRegionPreset() {\n      const p = profiles[activeIdx];\n      const reg = document.getElementById('profRegion').value;\n      p.region = reg;\n      if (reg === 'kids') {\n        p.kidsOnly = true;\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      } else {\n        p.kidsOnly = false;\n        if (reg === 'eu') p.catalogs = ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'];\n        else if (reg === 'us') p.catalogs = ['bestplay_movies','bestplay_imdb_movies','bestplay_series','bestplay_imdb_series'];\n        else p.catalogs = ALL_CATALOGS.map(c => c.id);\n      }\n      persist();\n      renderAll();\n    }\n\n    function toggleCatalog(id, checked) {\n      const p = profiles[activeIdx];\n      if (checked && !p.catalogs.includes(id)) p.catalogs.push(id);\n      if (!checked && p.catalogs.length > 1) p.catalogs = p.catalogs.filter(x => x !== id);\n      persist();\n      renderAll();\n    }\n\n    function moveCatalog(id, dir) {\n      const p = profiles[activeIdx];\n      const idx = p.catalogs.indexOf(id);\n      const next = idx + dir;\n      if (idx < 0 || next < 0 || next >= p.catalogs.length) return;\n      [p.catalogs[idx], p.catalogs[next]] = [p.catalogs[next], p.catalogs[idx]];\n      persist();\n      renderAll();\n    }\n\n    function resetProfiles() {\n      profiles = JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n      activeIdx = 0;\n      persist();\n      renderAll();\n      toast('✅ Επαναφορά 6 προφίλ ολοκληρώθηκε!');\n    }\n\n    function copyManifestUrl() {\n      navigator.clipboard.writeText(document.getElementById('profileManifestUrl').textContent)\n        .then(() => toast('✅ Το ιδιωτικό Stremio URL αντιγράφηκε!'));\n    }\n\n    function formatBytes(b) {\n      if (!b || b <= 0) return '—';\n      if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';\n      return Math.round(b / 1024 ** 2) + ' MB';\n    }\n\n    async function loadRdStatus() {\n      try {\n        const r = await fetch(getAuthBase() + '/api/rd/status');\n        const j = await r.json();\n        const badge = document.getElementById('rdLiveBadge');\n        if (j.ok && j.premium) {\n          badge.textContent = `🟢 Real-Debrid Premium Ενεργό (${j.premiumDays} ημέρες)`;\n        } else {\n          badge.textContent = '⚠️ Έλεγχος Real-Debrid';\n        }\n      } catch {}\n    }\n\n    async function loadRdDownloads() {\n      const dlEl = document.getElementById('rdDownloadsList');\n      const trEl = document.getElementById('rdTorrentsList');\n      dlEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση Real-Debrid Cloud...</div>';\n      trEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση ενεργών Cloud Torrents...</div>';\n      try {\n        const [dRes, tRes] = await Promise.all([\n          fetch(getAuthBase() + '/api/rd/downloads').then(r => r.json()),\n          fetch(getAuthBase() + '/api/rd/torrents').then(r => r.json()),\n        ]);\n        const dls = Array.isArray(dRes.downloads) ? dRes.downloads : [];\n        dlEl.innerHTML = dls.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Δεν υπάρχουν πρόσφατες λήψεις ακόμα.</div>'\n          : dls.map(d => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${d.filename || 'Αρχείο RD'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(d.filesize)} · 🔒 HTTPS Real-Debrid CDN</div>\n              </div>\n              <div class=\"btn-row\">\n                <a href=\"${d.download}\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"btn btn-primary\" style=\"padding:7px 14px; font-size:0.8rem;\">📥 Λήψη (HTTPS)</a>\n                <button class=\"btn btn-danger\" onclick=\"deleteRdDownload('${d.id}')\">🗑️</button>\n              </div>\n            </div>`).join('');\n\n        const trs = Array.isArray(tRes.torrents) ? tRes.torrents : [];\n        trEl.innerHTML = trs.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Κανένα ενεργό cloud torrent.</div>'\n          : trs.map(t => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${t.filename || 'Cloud Item'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(t.bytes)} · Κατάσταση: <strong>${t.status}</strong> (${t.progress}%)</div>\n                <div class=\"prog-bar\"><div class=\"prog-fill\" style=\"width:${Math.min(100, t.progress || 0)}%\"></div></div>\n              </div>\n            </div>`).join('');\n      } catch {\n        dlEl.innerHTML = '<div style=\"color:#f87171;\">Αδυναμία φόρτωσης Real-Debrid API.</div>';\n      }\n    }\n\n    async function deleteRdDownload(id) {\n      await fetch(getAuthBase() + '/api/rd/downloads/' + encodeURIComponent(id), { method: 'DELETE' });\n      toast('🗑️ Διαγράφηκε από τις λήψεις Real-Debrid');\n      loadRdDownloads();\n    }\n\n    function setTheme(name) {\n      if (name === 'default') document.documentElement.removeAttribute('data-theme');\n      else document.documentElement.setAttribute('data-theme', name);\n      localStorage.setItem('bestplay_v12_theme', name);\n      document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));\n      const active = document.getElementById('th-' + name);\n      if (active) active.classList.add('active');\n    }\n\n    function renderAll() {\n      renderProfiles();\n      renderProfileForm();\n      renderCatalogOrganizer();\n    }\n\n    window.addEventListener('DOMContentLoaded', () => {\n      setTheme(localStorage.getItem('bestplay_v12_theme') || 'default');\n      renderAll();\n      loadRdStatus();\n    });\n  </script>\n</body>\n</html>\n", 'utf8'),
+    data: Buffer.from("<!DOCTYPE html>\n<html lang=\"el\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>BestPlay Supporter Hub v12 — 6 Προφίλ · Kids Safe · RD Downloads · 4K Atmos</title>\n  <style>\n    :root {\n      --bg: #090a0f;\n      --surface: #12141e;\n      --card: #191c29;\n      --card-hover: #212638;\n      --border: #282d42;\n      --accent: #e50914;\n      --accent-hover: #f40612;\n      --accent-glow: rgba(229, 9, 20, 0.28);\n      --text: #f8fafc;\n      --muted: #94a3b8;\n      --green: #10b981;\n      --green-bg: rgba(16, 185, 129, 0.14);\n      --blue: #38bdf8;\n      --amber: #f59e0b;\n      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n    }\n    [data-theme=\"oled\"] {\n      --bg: #000000; --surface: #0a0a0c; --card: #111116; --card-hover: #191922; --border: #22222d;\n      --accent: #ef4444; --accent-glow: rgba(239, 68, 68, 0.28);\n    }\n    [data-theme=\"midnight\"] {\n      --bg: #060b19; --surface: #0d162c; --card: #13203d; --card-hover: #1b2c52; --border: #243866;\n      --accent: #38bdf8; --accent-hover: #0ea5e9; --accent-glow: rgba(56, 189, 248, 0.28);\n    }\n    [data-theme=\"nordic\"] {\n      --bg: #0f1419; --surface: #161d24; --card: #1e2730; --card-hover: #27323e; --border: #313f4d;\n      --accent: #10b981; --accent-hover: #059669; --accent-glow: rgba(16, 185, 129, 0.25);\n    }\n    * { box-sizing: border-box; margin: 0; padding: 0; }\n    body {\n      background: var(--bg);\n      background-image: radial-gradient(circle at 90% 8%, var(--accent-glow), transparent 38%);\n      color: var(--text);\n      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n      min-height: 100vh;\n      padding: 24px 14px 48px;\n      line-height: 1.5;\n    }\n    .container { max-width: 1080px; margin: 0 auto; }\n    header {\n      background: var(--surface);\n      border: 1px solid var(--border);\n      border-radius: 16px;\n      padding: 20px 24px;\n      margin-bottom: 18px;\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      flex-wrap: wrap;\n      gap: 14px;\n    }\n    header h1 { font-size: 1.5rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }\n    header p { color: var(--muted); font-size: 0.86rem; margin-top: 3px; }\n    .security-bar {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .sec-pill {\n      background: var(--green-bg); border: 1px solid rgba(16,185,129,0.4); color: var(--green);\n      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;\n      display: inline-flex; align-items: center; gap: 6px;\n    }\n    .sec-pill.blue { background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); color: var(--blue); }\n    .nav-tabs {\n      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;\n    }\n    .nav-tab {\n      background: var(--surface); border: 1px solid var(--border); color: var(--muted);\n      padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 700; cursor: pointer;\n    }\n    .nav-tab.active {\n      background: var(--accent); border-color: var(--accent); color: #fff;\n      box-shadow: 0 4px 16px var(--accent-glow);\n    }\n    .panel { display: none; }\n    .panel.active { display: block; }\n    .card {\n      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;\n      padding: 20px; margin-bottom: 18px;\n    }\n    .card-title {\n      font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;\n      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;\n    }\n    .profiles-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 18px;\n    }\n    .prof-btn {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px;\n      padding: 12px; text-align: left; cursor: pointer; color: var(--text); transition: 0.15s;\n    }\n    .prof-btn:hover { background: var(--card-hover); }\n    .prof-btn.active { border-color: var(--accent); box-shadow: 0 0 18px var(--accent-glow); }\n    .prof-btn .p-top { font-weight: 800; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; }\n    .prof-btn .p-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }\n    .form-grid {\n      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;\n    }\n    label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 5px; }\n    input[type=\"text\"], select {\n      width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);\n      border-radius: 10px; color: var(--text); font-size: 0.9rem; outline: none;\n    }\n    input[type=\"text\"]:focus, select:focus { border-color: var(--accent); }\n    .toggle-box {\n      display: flex; align-items: center; gap: 10px; background: var(--card);\n      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; cursor: pointer;\n    }\n    .toggle-box input { width: 18px; height: 18px; accent-color: var(--accent); }\n    .cat-list { display: flex; flex-direction: column; gap: 8px; }\n    .cat-item {\n      display: flex; align-items: center; justify-content: space-between; gap: 10px;\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;\n    }\n    .cat-left { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }\n    .cat-left input { width: 17px; height: 17px; accent-color: var(--accent); }\n    .cat-actions { display: flex; gap: 6px; }\n    .mini-btn {\n      background: var(--surface); border: 1px solid var(--border); color: var(--text);\n      padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer;\n    }\n    .mini-btn:hover { background: var(--card-hover); }\n    .url-box {\n      background: #050608; border: 1px solid var(--border); border-radius: 10px;\n      padding: 12px; font-family: var(--font-mono); font-size: 0.78rem; color: #93c5fd;\n      word-break: break-all; margin: 10px 0 14px; user-select: all;\n    }\n    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }\n    .btn {\n      display: inline-flex; align-items: center; gap: 7px; padding: 11px 18px; border-radius: 10px;\n      font-size: 0.88rem; font-weight: 700; cursor: pointer; border: none; text-decoration: none;\n    }\n    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 4px 16px var(--accent-glow); }\n    .btn-app { background: #0284c7; color: #fff; }\n    .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }\n    .btn-danger { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); padding: 6px 12px; font-size: 0.78rem; }\n    .dl-item {\n      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;\n      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;\n    }\n    .dl-name { font-weight: 700; font-size: 0.88rem; word-break: break-word; }\n    .dl-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }\n    .prog-bar { width: 140px; height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; margin-top: 4px; }\n    .prog-fill { height: 100%; background: var(--green); }\n    .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }\n    .theme-card {\n      background: var(--card); border: 2px solid var(--border); border-radius: 12px; padding: 14px;\n      cursor: pointer; text-align: left; color: var(--text);\n    }\n    .theme-card.active { border-color: var(--accent); }\n    .toast {\n      position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #fff;\n      padding: 12px 20px; border-radius: 10px; font-weight: 700; opacity: 0;\n      transform: translateY(30px); transition: 0.25s; pointer-events: none; z-index: 99;\n    }\n    .toast.show { opacity: 1; transform: translateY(0); }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <header>\n      <div>\n        <h1><span>🏆</span> BestPlay Supporter Hub v12</h1>\n        <p>6 Προφίλ · Kids Safe · Οργάνωση Καταλόγων · Real-Debrid Λήψεις · 4K Atmos · 100% Ελληνικοί Υπότιτλοι</p>\n      </div>\n      <div class=\"sec-pill\" id=\"rdLiveBadge\">⏳ Έλεγχος Real-Debrid...</div>\n    </header>\n\n    <div class=\"security-bar\">\n      <span class=\"sec-pill\">🔒 Ιδιωτικό Token Κλειδωμένο (403 σε αγνώστους)</span>\n      <span class=\"sec-pill\">🛡️ 100% Pure Real-Debrid HTTPS</span>\n      <span class=\"sec-pill\">🚫 0% P2P BitTorrent (Fail-Closed)</span>\n      <span class=\"sec-pill blue\">🇬🇷 Αυτόματοι Ελληνικοί Υπότιτλοι Παντού</span>\n    </div>\n\n    <div class=\"nav-tabs\">\n      <button class=\"nav-tab active\" onclick=\"showTab('profiles')\">👥 6 Προφίλ & Φίλτρα</button>\n      <button class=\"nav-tab\" onclick=\"showTab('catalogs')\">🗂️ Οργάνωση & Cinemeta</button>\n      <button class=\"nav-tab\" onclick=\"showTab('downloads')\">⬇️ Διαχείριση Λήψεων (RD)</button>\n      <button class=\"nav-tab\" onclick=\"showTab('appearance')\">🎨 Προσαρμογή Εμφάνισης</button>\n    </div>\n\n    <!-- TAB 1: 6 PROFILES + KIDS SAFE + STREAM FILTERING -->\n    <div id=\"tab-profiles\" class=\"panel active\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>👥 Επιλογή Προφίλ (Έως 6 ανεξάρτητα προφίλ)</span>\n          <button class=\"mini-btn\" onclick=\"resetProfiles()\">↺ Επαναφορά προεπιλογών</button>\n        </div>\n        <div class=\"profiles-grid\" id=\"profilesGrid\"></div>\n\n        <div class=\"form-grid\">\n          <div>\n            <label>Όνομα Προφίλ</label>\n            <input type=\"text\" id=\"profName\" oninput=\"saveActiveProfile()\" />\n          </div>\n          <div>\n            <label>🎛️ Φιλτράρισμα Ροών (Ποιότητα & Όριο GB)</label>\n            <select id=\"profQuality\" onchange=\"saveActiveProfile()\">\n              <option value=\"4k-40\">4K UHD + Dolby Vision/Atmos (≤ 40 GB · TV/Home Cinema)</option>\n              <option value=\"4k-25\">4K UHD Compact (≤ 25 GB · Γρήγορο Wi-Fi)</option>\n              <option value=\"1080p-8\">1080p Light (≤ 8 GB · Κινητό / Ταξίδι)</option>\n            </select>\n          </div>\n          <div>\n            <label>Αριθμός Streams ανά τίτλο</label>\n            <select id=\"profLimit\" onchange=\"saveActiveProfile()\">\n              <option value=\"1\">1 Μοναδικό Stream (Netflix Auto-Play)</option>\n              <option value=\"3\">3 Κορυφαία Streams [RD+]</option>\n            </select>\n          </div>\n          <div>\n            <label>🌍 Ρύθμιση Cinemeta / Περιοχή Προτεραιότητας</label>\n            <select id=\"profRegion\" onchange=\"applyRegionPreset()\">\n              <option value=\"all\">Όλες (4K Top + IMDb + Ευρωπαϊκές + Παιδικά)</option>\n              <option value=\"eu\">Ευρώπη & Τουρκία Πρώτα (Γαλλικά, Ισπανικά, Ιταλικά, Τουρκικά)</option>\n              <option value=\"us\">Διεθνείς / Hollywood 4K Atmos Πρώτα</option>\n              <option value=\"kids\">Μόνο Ασφαλή Παιδικά (Family & Animation)</option>\n            </select>\n          </div>\n        </div>\n\n        <label class=\"toggle-box\" style=\"margin-bottom:16px;\">\n          <input type=\"checkbox\" id=\"profKids\" onchange=\"saveActiveProfile()\" />\n          <span><strong>🧸 Ασφαλές Παιδικό Προφίλ (Kids Safe Mode):</strong> Εμφανίζει ΜΟΝΟ παιδικούς καταλόγους (Family/Animation) και μπλοκάρει Horror / Thriller / Crime / 18+ ακόμα και σε αναζήτηση!</span>\n        </label>\n\n        <label class=\"toggle-box\" style=\"margin-bottom:16px;\">\n          <input type=\"checkbox\" id=\"secureModeToggle\" checked onchange=\"toggleSecureMode()\" />\n          <span><strong>🛡️ Secure Mode (Μία ρύθμιση παντού):</strong> Όλα τα posters/logos περνούν & cache-άρονται στον server (0 διαρροές σε providers), και οι ρυθμίσεις προφίλ συγχρονίζονται αυτόματα σε κινητό/PC/TV!</span>\n        </label>\n\n        <div style=\"font-size:0.84rem; color:var(--muted); font-weight:700;\">\n          🔗 Ιδιωτικό Stremio URL για το προφίλ <strong id=\"activeProfTitle\" style=\"color:#fff;\"></strong> (Χωρίς RD Key μέσα στο URL!):\n        </div>\n        <div class=\"url-box\" id=\"profileManifestUrl\"></div>\n        <div class=\"btn-row\">\n          <a href=\"#\" id=\"btnInstallWeb\" target=\"_blank\" class=\"btn btn-primary\">🌐 1-Click Εγκατάσταση στο Stremio Web</a>\n          <a href=\"#\" id=\"btnInstallApp\" class=\"btn btn-app\">💻 Άνοιγμα σε Stremio App</a>\n          <button class=\"btn btn-ghost\" onclick=\"copyManifestUrl()\">📋 Αντιγραφή URL</button>\n        </div>\n      </div>\n    </div>\n\n    <!-- TAB 2: CATALOG ORGANIZER -->\n    <div id=\"tab-catalogs\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>🗂️ Οργάνωση Περιεχομένου (Σειρά & Εμφάνιση Καταλόγων για το ενεργό προφίλ)</span>\n          <span style=\"font-size:0.78rem; color:var(--muted);\">Ενεργοποίησε/απενεργοποίησε ή άλλαξε σειρά με ↑ ↓</span>\n        </div>\n        <div class=\"cat-list\" id=\"catalogList\"></div>\n      </div>\n    </div>\n\n    <!-- TAB 3: REAL-DEBRID DOWNLOAD MANAGER -->\n    <div id=\"tab-downloads\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\">\n          <span>⬇️ Διαχείριση Λήψεων Real-Debrid Cloud (Offline HTTPS Downloads)</span>\n          <button class=\"mini-btn\" onclick=\"loadRdDownloads()\">🔄 Ανανέωση</button>\n        </div>\n        <p style=\"font-size:0.83rem; color:var(--muted); margin-bottom:14px;\">\n          Ό,τι παίζεις ή στέλνεις στο Real-Debrid εμφανίζεται εδώ για άμεσο, κρυπτογραφημένο HTTPS κατέβασμα (offline προβολή) χωρίς P2P!\n        </p>\n        <h4 style=\"font-size:0.9rem; margin-bottom:8px; color:var(--blue);\">📥 Έτοιμες Λήψεις (Direct HTTPS)</h4>\n        <div id=\"rdDownloadsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n        <h4 style=\"font-size:0.9rem; margin:18px 0 8px; color:var(--amber);\">☁️ Cloud Torrents / Πρόοδος Real-Debrid</h4>\n        <div id=\"rdTorrentsList\"><div style=\"color:var(--muted); font-size:0.85rem;\">Φόρτωση...</div></div>\n      </div>\n    </div>\n\n    <!-- TAB 4: APPEARANCE -->\n    <div id=\"tab-appearance\" class=\"panel\">\n      <div class=\"card\">\n        <div class=\"card-title\"><span>🎨 Προσαρμογή Εμφάνισης (Θέμα)</span></div>\n        <div class=\"theme-grid\">\n          <button class=\"theme-card\" id=\"th-default\" onclick=\"setTheme('default')\">\n            <strong>🔴 Netflix Crimson</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Κλασικό σκούρο cinema με κόκκινες λεπτομέρειες</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-oled\" onclick=\"setTheme('oled')\">\n            <strong>⚫ OLED Pure Black</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Απόλυτο μαύρο για OLED οθόνες & TV</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-midnight\" onclick=\"setTheme('midnight')\">\n            <strong>🔵 Midnight Ocean</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Βαθύ μπλε με cyan φωτισμό</div>\n          </button>\n          <button class=\"theme-card\" id=\"th-nordic\" onclick=\"setTheme('nordic')\">\n            <strong>🟢 Nordic Minimal</strong>\n            <div style=\"font-size:0.76rem; color:var(--muted); margin-top:4px;\">Ήρεμο σκανδιναβικό σκούρο με emerald accent</div>\n          </button>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"toast\" id=\"toast\"></div>\n\n  <script>\n    const ALL_CATALOGS = [\n      { id: 'bestplay_movies', label: '🎬 BestPlay · Top 4K Ταινίες' },\n      { id: 'bestplay_series', label: '📺 BestPlay · Top 4K Σειρές' },\n      { id: 'bestplay_imdb_movies', label: '⭐ BestPlay · Κορυφαίες IMDb Ταινίες' },\n      { id: 'bestplay_imdb_series', label: '⭐ BestPlay · Κορυφαίες IMDb Σειρές' },\n      { id: 'bestplay_euro_series', label: '🇪🇺 BestPlay · Ευρωπαϊκές & Τουρκικές Σειρές' },\n      { id: 'bestplay_euro_movies', label: '🇪🇺 BestPlay · Ευρωπαϊκός Κινηματογράφος' },\n      { id: 'bestplay_kids_movies', label: '🧸 BestPlay Kids · Παιδικές Ταινίες' },\n      { id: 'bestplay_kids_series', label: '🧸 BestPlay Kids · Παιδικές Σειρές' },\n    ];\n\n    const DEFAULT_PROFILES = [\n      { id: 'p1', name: 'Κύριο (4K Atmos)', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'all', catalogs: ALL_CATALOGS.map(c => c.id), isDefault: true },\n      { id: 'p2', name: 'Ευρωπαϊκά & Τουρκικά', maxRes: '4k', maxSizeGb: 40, limit: 1, kidsOnly: false, region: 'eu', catalogs: ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'] },\n      { id: 'p3', name: 'Σαλόνι TV (Zero-Buf)', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_imdb_movies','bestplay_euro_series'] },\n      { id: 'p4', name: 'Παιδικό 🧸', maxRes: '4k', maxSizeGb: 25, limit: 1, kidsOnly: true, region: 'kids', catalogs: ['bestplay_kids_movies','bestplay_kids_series'] },\n      { id: 'p5', name: 'Κινητό / Ταξίδι', maxRes: '1080p', maxSizeGb: 8, limit: 1, kidsOnly: false, region: 'all', catalogs: ['bestplay_movies','bestplay_series','bestplay_euro_series'] },\n      { id: 'p6', name: 'Επισκέπτης', maxRes: '1080p', maxSizeGb: 15, limit: 1, kidsOnly: false, region: 'us', catalogs: ['bestplay_movies','bestplay_imdb_movies','bestplay_series'] },\n    ];\n\n    function getAuthBase() {\n      const origin = (window.location.origin && /^https?:/i.test(window.location.origin))\n        ? window.location.origin\n        : 'https://bestplay-stremio-addon-6wqo.onrender.com';\n      const m = String(window.location.pathname || '').match(/^\\/k\\/([^/]+)/);\n      return m ? origin + '/k/' + m[1] : origin;\n    }\n\n    let profiles = (() => {\n      try {\n        const saved = JSON.parse(localStorage.getItem('bestplay_v12_profiles') || 'null');\n        if (Array.isArray(saved) && saved.length === 6) return saved;\n      } catch {}\n      return JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n    })();\n    let activeIdx = 0;\n\n    function toast(msg) {\n      const el = document.getElementById('toast');\n      el.textContent = msg;\n      el.classList.add('show');\n      setTimeout(() => el.classList.remove('show'), 2400);\n    }\n\n    function encodeProfileSegment(p) {\n      if (p.id === 'p1' && !p.kidsOnly && p.maxRes === '4k' && p.maxSizeGb === 40 && p.limit === 1 && p.catalogs.join(',') === ALL_CATALOGS.map(c => c.id).join(',')) {\n        return '';\n      }\n      const payload = { id: p.id, n: p.name, k: p.kidsOnly ? 1 : 0, r: p.maxRes, s: p.maxSizeGb, l: p.limit, g: p.region, c: p.catalogs };\n      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))\n        .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');\n      return 'p_' + b64;\n    }\n\n    let secureMode = true;\n\n    function getProfileManifestUrl(p) {\n      const base = getAuthBase();\n      if (p.id === 'p1') return `${base}/manifest.json`;\n      return `${base}/profile/${encodeURIComponent(p.id)}/manifest.json`;\n    }\n\n    function showTab(name) {\n      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));\n      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));\n      document.getElementById('tab-' + name).classList.add('active');\n      const idx = { profiles: 0, catalogs: 1, downloads: 2, appearance: 3 }[name] || 0;\n      document.querySelectorAll('.nav-tab')[idx].classList.add('active');\n      if (name === 'downloads') loadRdDownloads();\n    }\n\n    function renderProfiles() {\n      const grid = document.getElementById('profilesGrid');\n      grid.innerHTML = '';\n      profiles.forEach((p, idx) => {\n        const btn = document.createElement('button');\n        btn.className = 'prof-btn' + (idx === activeIdx ? ' active' : '');\n        btn.onclick = () => { activeIdx = idx; renderAll(); };\n        btn.innerHTML = `<div class=\"p-top\"><span>${idx + 1}. ${p.name}</span><span>${p.kidsOnly ? '🧸' : p.maxRes === '4k' ? '4K' : 'HD'}</span></div>\n          <div class=\"p-sub\">${p.kidsOnly ? 'Kids Safe Only' : `${p.maxRes.toUpperCase()} ≤${p.maxSizeGb}GB · ${p.limit} Stream`}</div>`;\n        grid.appendChild(btn);\n      });\n    }\n\n    function renderProfileForm() {\n      const p = profiles[activeIdx];\n      document.getElementById('profName').value = p.name;\n      const qKey = p.maxRes === '1080p' ? '1080p-8' : (p.maxSizeGb <= 25 ? '4k-25' : '4k-40');\n      document.getElementById('profQuality').value = qKey;\n      document.getElementById('profLimit').value = String(p.limit || 1);\n      document.getElementById('profRegion').value = p.kidsOnly ? 'kids' : (p.region || 'all');\n      document.getElementById('profKids').checked = Boolean(p.kidsOnly);\n      document.getElementById('activeProfTitle').textContent = p.name;\n\n      const url = getProfileManifestUrl(p);\n      document.getElementById('profileManifestUrl').textContent = url;\n      document.getElementById('btnInstallWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(url);\n      document.getElementById('btnInstallApp').href = url.replace(/^https?:\\/\\//i, 'stremio://');\n    }\n\n    function renderCatalogOrganizer() {\n      const p = profiles[activeIdx];\n      const list = document.getElementById('catalogList');\n      list.innerHTML = '';\n      const activeIds = p.kidsOnly ? ['bestplay_kids_movies', 'bestplay_kids_series'] : p.catalogs;\n      const ordered = [...activeIds, ...ALL_CATALOGS.map(c => c.id).filter(id => !activeIds.includes(id))];\n      ordered.forEach((id) => {\n        const meta = ALL_CATALOGS.find(c => c.id === id);\n        if (!meta) return;\n        const enabled = activeIds.includes(id);\n        const disabledForKids = p.kidsOnly && !id.includes('kids');\n        const row = document.createElement('div');\n        row.className = 'cat-item';\n        row.style.opacity = disabledForKids ? '0.45' : '1';\n        row.innerHTML = `\n          <label class=\"cat-left\">\n            <input type=\"checkbox\" ${enabled ? 'checked' : ''} ${disabledForKids ? 'disabled' : ''} onchange=\"toggleCatalog('${id}', this.checked)\" />\n            <span>${meta.label}</span>\n          </label>\n          <div class=\"cat-actions\">\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', -1)\">↑</button>\n            <button class=\"mini-btn\" ${!enabled || p.kidsOnly ? 'disabled' : ''} onclick=\"moveCatalog('${id}', 1)\">↓</button>\n          </div>`;\n        list.appendChild(row);\n      });\n    }\n\n    function persist() {\n      localStorage.setItem('bestplay_v12_profiles', JSON.stringify(profiles));\n      fetch(getAuthBase() + '/api/settings', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json' },\n        body: JSON.stringify({ secureMode, activeProfileId: profiles[activeIdx]?.id || 'p1', profiles }),\n      }).catch(() => {});\n    }\n\n    function toggleSecureMode() {\n      secureMode = Boolean(document.getElementById('secureModeToggle').checked);\n      persist();\n      toast(secureMode ? '🛡️ Secure Mode Ενεργό παντού' : '⚠️ Secure Mode Ανενεργό');\n    }\n\n    async function loadServerSettings() {\n      try {\n        const r = await fetch(getAuthBase() + '/api/settings');\n        if (!r.ok) return;\n        const data = await r.json();\n        if (typeof data.secureMode === 'boolean') secureMode = data.secureMode;\n        if (Array.isArray(data.profiles) && data.profiles.length === 6) {\n          profiles = data.profiles;\n          localStorage.setItem('bestplay_v12_profiles', JSON.stringify(profiles));\n        }\n        const secEl = document.getElementById('secureModeToggle');\n        if (secEl) secEl.checked = secureMode;\n        renderAll();\n      } catch {}\n    }\n\n    function saveActiveProfile() {\n      const p = profiles[activeIdx];\n      p.name = document.getElementById('profName').value.trim() || ('Προφίλ ' + (activeIdx + 1));\n      const q = document.getElementById('profQuality').value;\n      if (q === '1080p-8') { p.maxRes = '1080p'; p.maxSizeGb = 8; }\n      else if (q === '4k-25') { p.maxRes = '4k'; p.maxSizeGb = 25; }\n      else { p.maxRes = '4k'; p.maxSizeGb = 40; }\n      p.limit = Number(document.getElementById('profLimit').value) || 1;\n      p.kidsOnly = document.getElementById('profKids').checked;\n      if (p.kidsOnly) {\n        p.region = 'kids';\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      }\n      persist();\n      renderAll();\n    }\n\n    function applyRegionPreset() {\n      const p = profiles[activeIdx];\n      const reg = document.getElementById('profRegion').value;\n      p.region = reg;\n      if (reg === 'kids') {\n        p.kidsOnly = true;\n        p.catalogs = ['bestplay_kids_movies', 'bestplay_kids_series'];\n      } else {\n        p.kidsOnly = false;\n        if (reg === 'eu') p.catalogs = ['bestplay_euro_series','bestplay_euro_movies','bestplay_series','bestplay_movies','bestplay_imdb_series','bestplay_imdb_movies'];\n        else if (reg === 'us') p.catalogs = ['bestplay_movies','bestplay_imdb_movies','bestplay_series','bestplay_imdb_series'];\n        else p.catalogs = ALL_CATALOGS.map(c => c.id);\n      }\n      persist();\n      renderAll();\n    }\n\n    function toggleCatalog(id, checked) {\n      const p = profiles[activeIdx];\n      if (checked && !p.catalogs.includes(id)) p.catalogs.push(id);\n      if (!checked && p.catalogs.length > 1) p.catalogs = p.catalogs.filter(x => x !== id);\n      persist();\n      renderAll();\n    }\n\n    function moveCatalog(id, dir) {\n      const p = profiles[activeIdx];\n      const idx = p.catalogs.indexOf(id);\n      const next = idx + dir;\n      if (idx < 0 || next < 0 || next >= p.catalogs.length) return;\n      [p.catalogs[idx], p.catalogs[next]] = [p.catalogs[next], p.catalogs[idx]];\n      persist();\n      renderAll();\n    }\n\n    function resetProfiles() {\n      profiles = JSON.parse(JSON.stringify(DEFAULT_PROFILES));\n      activeIdx = 0;\n      persist();\n      renderAll();\n      toast('✅ Επαναφορά 6 προφίλ ολοκληρώθηκε!');\n    }\n\n    function copyManifestUrl() {\n      navigator.clipboard.writeText(document.getElementById('profileManifestUrl').textContent)\n        .then(() => toast('✅ Το ιδιωτικό Stremio URL αντιγράφηκε!'));\n    }\n\n    function formatBytes(b) {\n      if (!b || b <= 0) return '—';\n      if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';\n      return Math.round(b / 1024 ** 2) + ' MB';\n    }\n\n    async function loadRdStatus() {\n      try {\n        const r = await fetch(getAuthBase() + '/api/rd/status');\n        const j = await r.json();\n        const badge = document.getElementById('rdLiveBadge');\n        if (j.ok && j.premium) {\n          badge.textContent = `🟢 Real-Debrid Premium Ενεργό (${j.premiumDays} ημέρες)`;\n        } else {\n          badge.textContent = '⚠️ Έλεγχος Real-Debrid';\n        }\n      } catch {}\n    }\n\n    async function loadRdDownloads() {\n      const dlEl = document.getElementById('rdDownloadsList');\n      const trEl = document.getElementById('rdTorrentsList');\n      dlEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση Real-Debrid Cloud...</div>';\n      trEl.innerHTML = '<div style=\"color:var(--muted);font-size:0.84rem;\">Φόρτωση ενεργών Cloud Torrents...</div>';\n      try {\n        const [dRes, tRes] = await Promise.all([\n          fetch(getAuthBase() + '/api/rd/downloads').then(r => r.json()),\n          fetch(getAuthBase() + '/api/rd/torrents').then(r => r.json()),\n        ]);\n        const dls = Array.isArray(dRes.downloads) ? dRes.downloads : [];\n        dlEl.innerHTML = dls.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Δεν υπάρχουν πρόσφατες λήψεις ακόμα.</div>'\n          : dls.map(d => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${d.filename || 'Αρχείο RD'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(d.filesize)} · 🔒 HTTPS Real-Debrid CDN</div>\n              </div>\n              <div class=\"btn-row\">\n                <a href=\"${d.download}\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"btn btn-primary\" style=\"padding:7px 14px; font-size:0.8rem;\">📥 Λήψη (HTTPS)</a>\n                <button class=\"btn btn-danger\" onclick=\"deleteRdDownload('${d.id}')\">🗑️</button>\n              </div>\n            </div>`).join('');\n\n        const trs = Array.isArray(tRes.torrents) ? tRes.torrents : [];\n        trEl.innerHTML = trs.length === 0\n          ? '<div style=\"color:var(--muted);font-size:0.84rem;\">Κανένα ενεργό cloud torrent.</div>'\n          : trs.map(t => `\n            <div class=\"dl-item\">\n              <div style=\"flex:1; min-width:200px;\">\n                <div class=\"dl-name\">${t.filename || 'Cloud Item'}</div>\n                <div class=\"dl-meta\">💾 ${formatBytes(t.bytes)} · Κατάσταση: <strong>${t.status}</strong> (${t.progress}%)</div>\n                <div class=\"prog-bar\"><div class=\"prog-fill\" style=\"width:${Math.min(100, t.progress || 0)}%\"></div></div>\n              </div>\n            </div>`).join('');\n      } catch {\n        dlEl.innerHTML = '<div style=\"color:#f87171;\">Αδυναμία φόρτωσης Real-Debrid API.</div>';\n      }\n    }\n\n    async function deleteRdDownload(id) {\n      await fetch(getAuthBase() + '/api/rd/downloads/' + encodeURIComponent(id), { method: 'DELETE' });\n      toast('🗑️ Διαγράφηκε από τις λήψεις Real-Debrid');\n      loadRdDownloads();\n    }\n\n    function setTheme(name) {\n      if (name === 'default') document.documentElement.removeAttribute('data-theme');\n      else document.documentElement.setAttribute('data-theme', name);\n      localStorage.setItem('bestplay_v12_theme', name);\n      document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));\n      const active = document.getElementById('th-' + name);\n      if (active) active.classList.add('active');\n    }\n\n    function renderAll() {\n      renderProfiles();\n      renderProfileForm();\n      renderCatalogOrganizer();\n    }\n\n    window.addEventListener('DOMContentLoaded', () => {\n      setTheme(localStorage.getItem('bestplay_v12_theme') || 'default');\n      renderAll();\n      loadServerSettings();\n      loadRdStatus();\n    });\n  </script>\n</body>\n</html>\n", 'utf8'),
   },
 };
 
@@ -212,6 +219,17 @@ function getConfig() {
   const maxStreamSizeGb =
     Number.isFinite(parsedMaxSize) && parsedMaxSize > 0 ? parsedMaxSize : defaultMaxSizeGb;
   const maxStreamResults = Math.max(1, parseIntSetting(process.env.MAX_STREAM_RESULTS, 1) || 1);
+  const rawSecureMode = String(process.env.SECURE_MODE ?? 'true').trim().toLowerCase();
+  const secureMode = !['0', 'false', 'off', 'no'].includes(rawSecureMode);
+  const tailscaleOnly = ['1', 'true', 'on', 'yes'].includes(
+    String(process.env.TAILSCALE_ONLY ?? 'false').trim().toLowerCase()
+  );
+  const trustProxy = ['1', 'true', 'on', 'yes'].includes(
+    String(process.env.TRUST_PROXY ?? 'false').trim().toLowerCase()
+  );
+  const dataDir = String(process.env.DATA_DIR || '').trim();
+  const artworkCacheMb = Math.max(8, parseIntSetting(process.env.ARTWORK_CACHE_MB, 128) || 128);
+  const artworkAllowedHosts = parseExtraArtworkHosts(process.env.ARTWORK_ALLOWED_HOSTS || '');
 
   return {
     port,
@@ -228,6 +246,12 @@ function getConfig() {
     maxStreamSizeGb,
     maxStreamResults,
     playbackProfile,
+    secureMode,
+    tailscaleOnly,
+    trustProxy,
+    dataDir,
+    artworkCacheMb,
+    artworkAllowedHosts,
   };
 }
 
@@ -1948,7 +1972,7 @@ function parseProfileSegment(configStr) {
   }
 }
 
-function parseAddonConfigSegment(configStr, envConfig = {}) {
+function parseAddonConfigSegment(configStr, envConfig = {}, profileOverride = null) {
   const defaults = {
     debridProvider: envConfig.debridProvider || 'realdebrid',
     apiKey: envConfig.debridApiKey || '',
@@ -1958,7 +1982,18 @@ function parseAddonConfigSegment(configStr, envConfig = {}) {
     kidsOnly: false,
   };
 
-  if (!configStr || typeof configStr !== 'string') return defaults;
+  if (!configStr || typeof configStr !== 'string') {
+    if (profileOverride && typeof profileOverride === 'object') {
+      return {
+        ...defaults,
+        maxSizeGb: profileOverride.maxSizeGb || defaults.maxSizeGb,
+        maxResults: profileOverride.maxResults || defaults.maxResults,
+        maxRes: profileOverride.maxRes || '4k',
+        kidsOnly: Boolean(profileOverride.kidsOnly),
+      };
+    }
+    return defaults;
+  }
 
   const prof = parseProfileSegment(configStr);
   if (prof) {
@@ -3390,6 +3425,7 @@ async function handleStreamRequest({
   type,
   id,
   configStr = '',
+  profileOverride = null,
   envConfig = {},
   cache = null,
   cacheTtlMs = 300_000,
@@ -3414,7 +3450,7 @@ async function handleStreamRequest({
     };
   }
 
-  const parsedConfig = parseAddonConfigSegment(configStr, envConfig);
+  const parsedConfig = parseAddonConfigSegment(configStr, envConfig, profileOverride);
   const hasDebrid = Boolean(
     parsedConfig.apiKey &&
       parsedConfig.apiKey.length > 0 &&
@@ -5004,7 +5040,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQ = 120;
 const rateLimitBuckets = new Map();
 
-function setCorsHeaders(res, req) {
+function setCorsHeaders(res, req, secureMode = true) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS, HEAD');
   res.setHeader('Access-Control-Allow-Headers', '*');
@@ -5019,7 +5055,7 @@ function setCorsHeaders(res, req) {
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' https:; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(secureMode));
   if (req?.headers?.['x-forwarded-proto'] === 'https' || process.env.RENDER) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
@@ -5233,7 +5269,20 @@ function resolveOrigin(req, listenPort, envConfig) {
 
   const rawHost = req.headers['x-forwarded-host'] || req.headers.host;
   const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
-  if (host) return host.includes('localhost') || host.includes('127.0.0.1') ? `http://${host}` : `https://${host}`;
+  if (host) {
+    const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (fwdProto === 'https' || fwdProto === 'http') return `${fwdProto}://${host}`;
+    if (process.env.RENDER || listenPort === 443 || /:443$/.test(host)) return `https://${host}`;
+    if (
+      host.includes('localhost') ||
+      host.includes('127.0.0.1') ||
+      /^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+      /\.ts\.net(?::\d+)?$/i.test(host)
+    ) {
+      return `http://${host}`;
+    }
+    return `https://${host}`;
+  }
   return `http://localhost:${listenPort}`;
 }
 
@@ -5253,11 +5302,59 @@ function checkRateLimit(req) {
   return bucket.count <= RATE_LIMIT_MAX_REQ;
 }
 
-function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = null }) {
+function readJsonBody(req, maxBytes = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        req.destroy();
+        reject(new Error('Payload too large'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8').trim();
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', (err) => reject(err));
+  });
+}
+
+function createRequestHandler({
+  listenPort,
+  envConfig,
+  cache,
+  debugStreamDeps = null,
+  settingsStore = null,
+  artworkProxy = null,
+}) {
   const cacheTtlMs = envConfig.cacheTtlSeconds * 1000;
+  const activeSettings =
+    settingsStore ||
+    new SharedSettingsStore({
+      dataDir: envConfig.dataDir || '',
+      defaultSecureMode: envConfig.secureMode !== false,
+      validCatalogIds: DEFAULT_CATALOG_ORDER,
+    });
+  const activeArtwork =
+    artworkProxy ||
+    new ArtworkProxyCache({
+      dataDir: envConfig.dataDir || '',
+      secret: envConfig.accessToken || envConfig.debridApiKey || '',
+      allowedHosts: envConfig.artworkAllowedHosts,
+      maxDiskBytes: (envConfig.artworkCacheMb || 128) * 1024 * 1024,
+    });
+
   return async (req, res) => {
     const startTime = Date.now();
-    setCorsHeaders(res, req);
+    setCorsHeaders(res, req, activeSettings.isSecureMode());
     res.on('finish', () => {
       console.log(
         `[${new Date().toISOString()}] [:${listenPort}] ${req.method} ${redactTokenInLog(req.url, envConfig)} -> ${res.statusCode} (${Date.now() - startTime}ms)`
@@ -5267,6 +5364,15 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
     if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
 
     try {
+      const netCheck = isRequestAllowedByNetworkPolicy(req, {
+        tailscaleOnly: Boolean(envConfig.tailscaleOnly),
+        trustProxy: Boolean(envConfig.trustProxy),
+      });
+      if (!netCheck.allowed) {
+        sendJson(res, 403, { error: 'Tailscale-only access enforced' }, { cacheControl: 'no-store' });
+        return;
+      }
+
       const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || `localhost:${listenPort}`}`);
       const rawPathname = parsedUrl.pathname;
       const accessToken = String(process.env.ACCESS_TOKEN || envConfig.accessToken || '').trim();
@@ -5284,6 +5390,8 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
             gitCommit: resolveGitCommit(),
             playbackProfile: envConfig.playbackProfile,
             maxStreamSizeGb: envConfig.maxStreamSizeGb,
+            secureMode: activeSettings.isSecureMode(),
+            tailscaleOnly: Boolean(envConfig.tailscaleOnly),
           },
           { cacheControl: 'no-store' }
         );
@@ -5353,6 +5461,20 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
       const origin = resolveOrigin(req, listenPort, envConfig);
       const authOrigin = `${origin}${tokenPrefix}`;
 
+      let namedProfileId = '';
+      const namedProfileMatch = pathname.match(/^\/profile\/([a-zA-Z0-9_-]{1,24})(\/.*)$/);
+      if (namedProfileMatch) {
+        namedProfileId = namedProfileMatch[1].toLowerCase();
+        pathname = namedProfileMatch[2] || '/';
+      }
+      const liveProfileOpts = namedProfileId
+        ? activeSettings.resolveProfile(namedProfileId)
+        : activeSettings.resolveProfile('');
+      if (namedProfileId && !liveProfileOpts) {
+        sendJson(res, 404, { error: 'Unknown profile' }, { cacheControl: 'no-store' });
+        return;
+      }
+
       if (pathname === '/' || pathname === '') {
         res.statusCode = 302;
         res.setHeader('Location', `${authOrigin}/bestplay-config_Version10.html`);
@@ -5361,16 +5483,81 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
       }
 
       if (pathname === '/api/addon-health') {
-        const manifest = buildManifest(origin);
+        const manifest = buildManifest(origin, liveProfileOpts || {});
         sendJson(res, 200, {
           status: 'active',
           version: manifest.version,
           privateTokenLocked: Boolean(accessToken),
+          tailscaleOnly: Boolean(envConfig.tailscaleOnly),
+          secureMode: activeSettings.isSecureMode(),
           failClosedDebrid: Boolean(process.env.RENDER) || String(process.env.REQUIRE_DEBRID || '').toLowerCase() === 'true',
           manifestUrl: `${authOrigin}/manifest.json`,
           bestPlayHtmlUrl: `${authOrigin}/bestplay-config_Version10.html`,
           cache: cache.getStats(),
+          artworkCache: activeArtwork.getStats(),
         }, { cacheControl: 'no-store' });
+        return;
+      }
+
+      if (pathname === '/api/settings') {
+        if (req.method === 'GET') {
+          sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              tailscaleOnly: Boolean(envConfig.tailscaleOnly),
+              ...activeSettings.getSnapshot(),
+            },
+            { cacheControl: 'no-store' }
+          );
+          return;
+        }
+        if (req.method === 'POST') {
+          let body;
+          try {
+            body = await readJsonBody(req);
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err.message }, { cacheControl: 'no-store' });
+            return;
+          }
+          const updated = activeSettings.applyUpdate(body);
+          if (!updated.ok) {
+            sendJson(res, 400, { ok: false, error: updated.error }, { cacheControl: 'no-store' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, ...updated.settings }, { cacheControl: 'no-store' });
+          return;
+        }
+        sendJson(res, 405, { error: 'Method not allowed' }, { cacheControl: 'no-store' });
+        return;
+      }
+
+      if (pathname === '/api/artwork') {
+        const rawUrl = parsedUrl.searchParams.get('u') || '';
+        const sig = parsedUrl.searchParams.get('sig') || '';
+        const artRes = await activeArtwork.resolveArtwork({
+          rawUrl,
+          sig,
+          timeoutMs: envConfig.httpTimeoutMs,
+        });
+        if (artRes.status !== 200 || !artRes.data) {
+          sendJson(
+            res,
+            artRes.status || 502,
+            { error: artRes.error || 'Artwork unavailable' },
+            { cacheControl: 'no-store' }
+          );
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', artRes.contentType);
+        res.setHeader('Content-Length', artRes.data.length);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        res.setHeader('X-Cache', artRes.cacheHit ? 'HIT' : 'MISS');
+        res.end(artRes.data);
         return;
       }
 
@@ -5425,8 +5612,9 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
           return;
         }
         const seg = String(manifestMatch[1] || '');
-        const profileOpts = parseProfileSegment(seg) || {};
-        const manifestKey = `manifest:${ADDON_VERSION}:${seg || 'default'}:${origin}`;
+        const profileOpts = seg ? parseProfileSegment(seg) || {} : liveProfileOpts || {};
+        const settingsVer = activeSettings.getSnapshot().updatedAt;
+        const manifestKey = `manifest:${ADDON_VERSION}:${seg || namedProfileId || 'default'}:${settingsVer}:${origin}`;
         let manifest = cache.get(manifestKey);
         const cacheHit = Boolean(manifest);
         if (!manifest) {
@@ -5449,7 +5637,11 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
         const check = sanitizeStremioParams({ configStr: catalogMatch[1] || '', type: catalogMatch[2] || '', id: catalogMatch[3] || '', extra: catalogMatch[4] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
         const result = await handleCatalogRequest({ type: check.type, id: check.id, extra: check.extra, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs });
-        sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
+        const payload = activeArtwork.rewriteCatalogPayload(result.payload, {
+          authOrigin,
+          secureMode: activeSettings.isSecureMode(),
+        });
+        sendJson(res, 200, payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
       }
 
@@ -5458,7 +5650,11 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
         const check = sanitizeStremioParams({ configStr: metaMatch[1] || '', type: metaMatch[2] || '', id: metaMatch[3] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
         const result = await handleMetaRequest({ type: check.type, id: check.id, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs });
-        sendJson(res, 200, result.payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
+        const payload = activeArtwork.rewriteMetaPayload(result.payload, {
+          authOrigin,
+          secureMode: activeSettings.isSecureMode(),
+        });
+        sendJson(res, 200, payload, { cacheControl: result.cacheControl, cacheStatus: result.cacheHit ? 'HIT' : 'MISS' });
         return;
       }
 
@@ -5519,7 +5715,7 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
         const check = sanitizeStremioParams({ configStr: streamMatch[1] || '', type: streamMatch[2] || '', id: streamMatch[3] || '', extra: streamMatch[4] || '' });
         if (!check.ok) { sendJson(res, 400, { error: check.error }, { cacheControl: 'no-store' }); return; }
         const result = await handleStreamRequest({
-          type: check.type, id: check.id, configStr: check.configStr, envConfig, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs,
+          type: check.type, id: check.id, configStr: check.configStr, profileOverride: check.configStr ? null : liveProfileOpts, envConfig, cache, cacheTtlMs, httpTimeoutMs: envConfig.httpTimeoutMs,
           simulateTimeout: parsedUrl.searchParams.get('simulateTimeout') === '1',
         });
         if (parsedUrl.searchParams.get('simulateTimeout') !== '1' && Array.isArray(result.payload?.streams) && result.payload.streams.length > 0) {
@@ -5641,10 +5837,27 @@ function createRequestHandler({ listenPort, envConfig, cache, debugStreamDeps = 
   };
 }
 
-async function startAddonServer({ ports, envConfig: envOverrides = null, debugStreamDeps = null } = {}) {
+async function startAddonServer({
+  ports,
+  envConfig: envOverrides = null,
+  debugStreamDeps = null,
+  artworkFetchFn = null,
+} = {}) {
   await loadEnv(__dirname);
   const envConfig = envOverrides ? { ...getConfig(), ...envOverrides } : getConfig();
   const cache = new AddonCache({ maxEntries: 500, defaultTtlMs: envConfig.cacheTtlSeconds * 1000 });
+  const settingsStore = new SharedSettingsStore({
+    dataDir: envConfig.dataDir || '',
+    defaultSecureMode: envConfig.secureMode !== false,
+    validCatalogIds: DEFAULT_CATALOG_ORDER,
+  });
+  const artworkProxy = new ArtworkProxyCache({
+    dataDir: envConfig.dataDir || '',
+    secret: envConfig.accessToken || envConfig.debridApiKey || '',
+    allowedHosts: envConfig.artworkAllowedHosts,
+    maxDiskBytes: (envConfig.artworkCacheMb || 128) * 1024 * 1024,
+    fetchImageFn: artworkFetchFn,
+  });
   const targetPorts = Array.isArray(ports)
     ? ports.filter((p) => Number(p) > 0)
     : Array.from(new Set([envConfig.port, envConfig.secondaryPort].filter((p) => Number.isFinite(p) && p > 0)));
@@ -5652,7 +5865,16 @@ async function startAddonServer({ ports, envConfig: envOverrides = null, debugSt
   const bindHost = envConfig.host || process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
   const servers = [];
   for (const port of targetPorts) {
-    const server = http.createServer(createRequestHandler({ listenPort: port, envConfig, cache, debugStreamDeps }));
+    const server = http.createServer(
+      createRequestHandler({
+        listenPort: port,
+        envConfig,
+        cache,
+        debugStreamDeps,
+        settingsStore,
+        artworkProxy,
+      })
+    );
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, bindHost, () => {
@@ -5668,7 +5890,7 @@ async function startAddonServer({ ports, envConfig: envOverrides = null, debugSt
     await Promise.all(servers.map((srv) => new Promise((resolve) => srv.close(() => resolve()))));
   };
 
-  return { servers, cache, envConfig, closeAll };
+  return { servers, cache, envConfig, settingsStore, artworkProxy, closeAll };
 }
 
 const isDirectRun =
